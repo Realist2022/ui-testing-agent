@@ -18,7 +18,7 @@ from agent.browser import Session
 from agent.report import Finding
 
 ROOT = Path(__file__).parent.parent
-SITE = ROOT / "agent" / "tests" / "site"
+SITE = ROOT / "data" / "evals" / "site"
 SITE_CONFIG = {
     "name": "SnapTest",
     "about": "A test site for sharing event photos.",
@@ -53,7 +53,7 @@ async def evaluate() -> list[tuple[str, bool]]:
         finally:
             await session.close()
             server.shutdown()
-    planted = json.loads((ROOT / "evals" / "planted_issues.json").read_text())
+    planted = json.loads((ROOT / "data" / "evals" / "planted_issues.json").read_text())
     return score(planted, session.findings)
 
 

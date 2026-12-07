@@ -1,3 +1,5 @@
+import json
+
 from agent import __main__ as cli
 
 
@@ -18,7 +20,7 @@ def test_snapshare_skips_links_that_are_not_set(monkeypatch):
 
 
 def test_one_page():
-    site = cli.load_site(str(cli.ROOT / "sites" / "example.json"))
+    site = cli.load_site(str(cli.ROOT / "data" / "sites" / "example.json"))
     assert cli.pages(site, "/")[0][0]["path"] == "/"
     assert cli.pages(site, "/other")[0] == [
         {"path": "/other", "goal": "Work as a visitor would expect."}
@@ -39,3 +41,7 @@ async def test_checks_only_run(site_url, tmp_path, monkeypatch):
     assert "# Snap Test: UI test report" in text
     assert "### Broken links" in text
     assert (report.parent / "screenshots" / "home-phone.png").exists()
+    run = json.loads((report.parent / "report.json").read_text())
+    assert run["site"] == "Snap Test"
+    assert "home-phone.png" in run["screenshots"]
+    assert any(f["title"] == "Broken links" for f in run["findings"])

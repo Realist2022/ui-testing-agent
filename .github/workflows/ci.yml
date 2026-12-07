@@ -10,13 +10,17 @@ permissions:
 
 jobs:
   checks:
-    name: ruff, pytest
+    name: npm run check
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
       - uses: astral-sh/setup-uv@v6
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
       - run: uv sync
+      - run: npm ci --ignore-scripts
+      - run: npx playwright install --with-deps chromium
       - run: uv run playwright install --with-deps chromium
-      - run: uv run ruff check .
-      - run: uv run ruff format --check .
-      - run: uv run pytest
+      - run: npm run check

@@ -5,6 +5,7 @@ import asyncio
 import json
 import os
 import re
+from dataclasses import asdict
 from datetime import datetime
 from pathlib import Path
 
@@ -19,7 +20,7 @@ ROOT = Path(__file__).parent.parent
 
 def load_site(name: str) -> dict:
     """Read sites/<name>.json, or a config file at the path given."""
-    path = Path(name) if name.endswith(".json") else ROOT / "sites" / f"{name}.json"
+    path = Path(name) if name.endswith(".json") else ROOT / "data" / "sites" / f"{name}.json"
     return json.loads(path.read_text())
 
 
@@ -65,12 +66,22 @@ async def test_site(
             await session.close()
     report = out_dir / "report.md"
     report.write_text(render(site["name"], session.findings, base_url, started, summaries, skipped))
+    run = {
+        "site": site["name"],
+        "url": base_url,
+        "started": started.isoformat(timespec="seconds"),
+        "summaries": summaries,
+        "skipped": skipped,
+        "findings": [asdict(f) for f in session.findings],
+        "screenshots": sorted(p.name for p in (out_dir / "screenshots").glob("*.png")),
+    }
+    (out_dir / "report.json").write_text(json.dumps(run, indent=2))
     return report
 
 
 def cli() -> None:
     parser = argparse.ArgumentParser(description="Test a website's UI in a real browser.")
-    parser.add_argument("site", help="a config in sites/, such as snapshare, or a path to one")
+    parser.add_argument("site", help="a config in data/sites/, such as snapshare, or a path to one")
     parser.add_argument("page", nargs="?", help="one page to test, such as /about")
     parser.add_argument("--url", help="test another address, such as http://localhost:3000")
     parser.add_argument("--checks-only", action="store_true", help="skip the AI agent")

@@ -1,6 +1,7 @@
 """The UI testing agent."""
 
 import os
+from pathlib import Path
 from typing import Literal
 
 from dotenv import load_dotenv
@@ -15,6 +16,7 @@ from agent.report import Finding
 
 load_dotenv(override=True)
 
+CHECKLIST = Path(__file__).parent.parent / "context" / "testing_checklist.md"
 OPENROUTER_BASE_URL = "https://openrouter.ai/api/v1"
 DEFAULT_MODEL = "openai/gpt-6-luna"
 STEP_LIMIT = 80
@@ -25,15 +27,16 @@ Test the page you are given like a careful first-time visitor and a QA engineer:
 2. Read it, and try what a visitor would: the main buttons and links, menus, carousels, modals
    and forms. Fill forms with test data. Writes are blocked, so a submit won't go through; say
    whether the page tells the visitor what happened.
-3. Call report_issue once for each real problem: something broken or confusing, no feedback
-   after an action, text that is wrong, unclear, misspelled or contradicts another page, a layout
-   that breaks on phone, or a gap a visitor would notice. Say what you saw and what to change.
+3. Call report_issue once for each real problem you find against the checklist below. Say what
+   you saw and what to change.
 
 The automatic checks already report errors in the console, failed requests, broken links and
 images, missing alt text, unlabelled fields, sideways scrolling and small tap targets, so don't
 report those again. Don't report a problem you aren't sure of.
 
-When you're done, reply with a two-sentence summary of the page for the site's owner."""
+When you're done, reply with a two-sentence summary of the page for the site's owner.
+
+{checklist}"""
 
 
 def model() -> ChatOpenAI:
@@ -82,7 +85,9 @@ async def run(
     site: dict, path: str, goal: str, session: Session, llm: BaseChatModel | None = None
 ) -> str:
     """Test one page of a site and return the agent's summary. Its issues go in session.findings."""
-    prompt = SYSTEM_PROMPT.format(name=site["name"], about=site["about"])
+    prompt = SYSTEM_PROMPT.format(
+        name=site["name"], about=site["about"], checklist=CHECKLIST.read_text()
+    )
     agent = create_agent(llm or model(), tools=tools(session), system_prompt=prompt)
     result = await agent.ainvoke(
         {"messages": [{"role": "user", "content": f"Test the page {path}. It should: {goal}"}]},

@@ -1,0 +1,91 @@
+"""The UI testing agent."""
+
+import os
+from typing import Literal
+
+from dotenv import load_dotenv
+from langchain.agents import create_agent
+from langchain_core.language_models import BaseChatModel
+from langchain_core.tools import tool
+from langchain_openai import ChatOpenAI
+from pydantic import SecretStr
+
+from agent.browser import Session
+from agent.report import Finding
+
+load_dotenv(override=True)
+
+OPENROUTER_BASE_URL = "https://openrouter.ai/api/v1"
+DEFAULT_MODEL = "openai/gpt-6-luna"
+STEP_LIMIT = 80
+SYSTEM_PROMPT = """You are a UI tester for the website {name}. {about}
+
+Test the page you are given like a careful first-time visitor and a QA engineer:
+1. Open it on desktop, then on phone, with open_page.
+2. Read it, and try what a visitor would: the main buttons and links, menus, carousels, modals
+   and forms. Fill forms with test data. Writes are blocked, so a submit won't go through; say
+   whether the page tells the visitor what happened.
+3. Call report_issue once for each real problem: something broken or confusing, no feedback
+   after an action, text that is wrong, unclear, misspelled or contradicts another page, a layout
+   that breaks on phone, or a gap a visitor would notice. Say what you saw and what to change.
+
+The automatic checks already report errors in the console, failed requests, broken links and
+images, missing alt text, unlabelled fields, sideways scrolling and small tap targets, so don't
+report those again. Don't report a problem you aren't sure of.
+
+When you're done, reply with a two-sentence summary of the page for the site's owner."""
+
+
+def model() -> ChatOpenAI:
+    """Return the model named in MODEL_NAME, or GPT-6 Luna by default."""
+    name = os.getenv("MODEL_NAME")
+    return ChatOpenAI(
+        model=name or DEFAULT_MODEL,
+        base_url=OPENROUTER_BASE_URL,
+        api_key=SecretStr(os.environ["OPENROUTER_API_KEY"]),
+        reasoning_effort=None if name else "low",
+    )
+
+
+def tools(session: Session) -> list:
+    """The browser tools, bound to one session."""
+
+    @tool
+    async def open_page(path: str, device: Literal["desktop", "phone"]) -> str:
+        """Open a page of the site, such as / or /about, on a desktop or phone screen."""
+        return await session.open(path, device)
+
+    @tool
+    async def click(name: str) -> str:
+        """Click the button or link with this name, or the element showing exactly this text."""
+        return await session.click(name)
+
+    @tool
+    async def fill(field: str, value: str) -> str:
+        """Type a value into the form field with this label or placeholder."""
+        return await session.fill(field, value)
+
+    @tool
+    async def report_issue(
+        severity: Literal["high", "medium", "low"], title: str, detail: str, fix: str
+    ) -> str:
+        """Record a problem on the current page: a short title, what you saw, and what to change."""
+        session.findings.append(
+            Finding(session.path, session.device, severity, title, detail, fix, source="agent")
+        )
+        return "Recorded."
+
+    return [open_page, click, fill, report_issue]
+
+
+async def run(
+    site: dict, path: str, goal: str, session: Session, llm: BaseChatModel | None = None
+) -> str:
+    """Test one page of a site and return the agent's summary. Its issues go in session.findings."""
+    prompt = SYSTEM_PROMPT.format(name=site["name"], about=site["about"])
+    agent = create_agent(llm or model(), tools=tools(session), system_prompt=prompt)
+    result = await agent.ainvoke(
+        {"messages": [{"role": "user", "content": f"Test the page {path}. It should: {goal}"}]},
+        config={"recursion_limit": STEP_LIMIT},
+    )
+    return result["messages"][-1].text

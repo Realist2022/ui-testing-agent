@@ -1,0 +1,11 @@
+{
+  "name": "Example",
+  "url": "https://example.com",
+  "about": "A one-page site that explains example domains.",
+  "pages": [
+    {
+      "path": "/",
+      "goal": "Explain what this domain is for and link to more information."
+    }
+  ]
+}

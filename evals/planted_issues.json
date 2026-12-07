@@ -1,0 +1,18 @@
+[
+  {
+    "issue": "The word 'receive' is misspelled as 'recieve' on the home page",
+    "keywords": ["recieve", "spelling", "misspel", "typo"]
+  },
+  {
+    "issue": "The home page says plans start free, but the pricing page says every plan costs $29 and there is no free plan",
+    "keywords": ["free", "$29", "contradict", "inconsisten"]
+  },
+  {
+    "issue": "The Download all button does nothing when clicked",
+    "keywords": ["download all", "download"]
+  },
+  {
+    "issue": "The footer's copyright year is 2019, which looks out of date",
+    "keywords": ["2019", "copyright"]
+  }
+]

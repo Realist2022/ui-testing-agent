@@ -1,0 +1,178 @@
+"""A Playwright browser session that records what goes wrong on each page."""
+
+import os
+import time
+from pathlib import Path
+from urllib.parse import urljoin, urlparse
+
+from playwright.async_api import Browser, BrowserContext, Page, Playwright, Request, Route
+from playwright.async_api import Error as PlaywrightError
+
+from agent import checks
+from agent.report import Finding
+
+DEVICES = {"desktop": "Desktop Chrome", "phone": "Pixel 7"}
+SAFE_METHODS = {"GET", "HEAD", "OPTIONS"}
+TEXT_LIMIT = 4000
+CONTROL_LIMIT = 60
+
+SNAPSHOT_JS = """
+(limit) => {
+  const visible = (el) => {
+    const r = el.getBoundingClientRect();
+    const s = getComputedStyle(el);
+    return r.width > 0 && r.height > 0 && s.visibility !== "hidden" && s.display !== "none";
+  };
+  const name = (el) =>
+    (el.getAttribute("aria-label") || el.innerText || el.getAttribute("title") ||
+     el.getAttribute("placeholder") || el.getAttribute("name") || "").trim().replace(/\\s+/g, " ");
+  const controls = [...document.querySelectorAll(
+    "a[href], button, [role=button], input:not([type=hidden]), select, textarea"
+  )].filter(visible).slice(0, limit).map((el) => {
+    const tag = el.tagName.toLowerCase();
+    const kind = tag === "a" ? "link" : tag === "input" ? `input ${el.type}` : tag;
+    return `${kind}: ${name(el).slice(0, 80) || "(no name)"}`;
+  });
+  const headings = [...document.querySelectorAll("h1, h2, h3")].filter(visible)
+    .map((h) => `${h.tagName.toLowerCase()}: ${h.innerText.trim()}`);
+  return { title: document.title, text: document.body.innerText, headings, controls };
+}
+"""
+
+
+class Session:
+    """One browser, one tab at a time, with a desktop or phone context."""
+
+    def __init__(self, playwright: Playwright, base_url: str, out_dir: Path, allow_writes=False):
+        self.playwright = playwright
+        self.base_url = base_url.rstrip("/")
+        self.out_dir = out_dir
+        self.allow_writes = allow_writes
+        self.browser: Browser | None = None
+        self.context: BrowserContext | None = None
+        self.page: Page | None = None
+        self.device = ""
+        self.path = ""
+        self.status = 0
+        self.problems: list[str] = []
+        self.blocked: list[str] = []
+        self.findings: list[Finding] = []
+        self.link_status: dict[str, int] = {}
+
+    async def start(self) -> None:
+        """Launch Chromium. CHROMIUM_PATH points at a browser of your own, if set."""
+        path = os.getenv("CHROMIUM_PATH")
+        self.browser = await self.playwright.chromium.launch(executable_path=path or None)
+
+    async def close(self) -> None:
+        if self.browser:
+            await self.browser.close()
+
+    async def _use_device(self, device: str) -> Page:
+        if self.page and device == self.device:
+            return self.page
+        if self.context:
+            await self.context.close()
+        assert self.browser
+        self.context = await self.browser.new_context(**self.playwright.devices[DEVICES[device]])
+        await self.context.route("**/*", self._guard)
+        self.page = await self.context.new_page()
+        self.page.on("console", lambda m: m.type == "error" and self.problems.append(m.text))
+        self.page.on("pageerror", lambda e: self.problems.append(f"Uncaught error: {e}"))
+        self.page.on("requestfailed", self._request_failed)
+        self.page.on("response", self._response)
+        self.device = device
+        return self.page
+
+    async def _guard(self, route: Route) -> None:
+        """Stop anything that would change data: sign-ups, messages, payments."""
+        request = route.request
+        if self.allow_writes or request.method in SAFE_METHODS:
+            await route.continue_()
+            return
+        self.blocked.append(f"{request.method} {request.url}")
+        await route.abort("blockedbyclient")
+
+    def _request_failed(self, request: Request) -> None:
+        reason = request.failure or ""
+        if "BLOCKED_BY_CLIENT" in reason or "ERR_ABORTED" in reason:
+            return
+        self.problems.append(f"Request failed: {request.method} {request.url} ({reason})")
+
+    def _response(self, response) -> None:
+        if response.status >= 400:
+            self.problems.append(
+                f"HTTP {response.status}: {response.request.method} {response.url}"
+            )
+
+    def url(self, path: str) -> str:
+        return urljoin(self.base_url + "/", path.lstrip("/"))
+
+    def same_site(self, url: str) -> bool:
+        return urlparse(url).netloc == urlparse(self.base_url).netloc
+
+    async def open(self, path: str, device: str) -> str:
+        """Open a page, run the automatic checks on it and return a snapshot."""
+        page = await self._use_device(device)
+        self.problems = []
+        self.path = path
+        started = time.monotonic()
+        response = await page.goto(self.url(path), wait_until="load")
+        await page.wait_for_timeout(1500)
+        seconds = time.monotonic() - started
+        self.status = response.status if response else 0
+        for finding in await checks.run(self, seconds):
+            if finding not in self.findings:
+                self.findings.append(finding)
+        await self.screenshot(f"{path.strip('/') or 'home'}-{device}")
+        return await self.snapshot()
+
+    async def click(self, name: str) -> str:
+        """Click the button or link with this name, or else the text."""
+        assert self.page
+        page = self.page
+        target = (
+            page.get_by_role("button", name=name)
+            .or_(page.get_by_role("link", name=name))
+            .or_(page.get_by_text(name, exact=True))
+        )
+        try:
+            await target.first.click(timeout=5000)
+        except PlaywrightError as e:
+            return f"Could not click {name!r}: {str(e).splitlines()[0]}"
+        await page.wait_for_timeout(1500)
+        return await self.snapshot()
+
+    async def fill(self, field: str, value: str) -> str:
+        """Type into the field with this label or placeholder."""
+        assert self.page
+        page = self.page
+        target = page.get_by_label(field).or_(page.get_by_placeholder(field))
+        try:
+            await target.first.fill(value, timeout=5000)
+        except PlaywrightError as e:
+            return f"Could not fill {field!r}: {str(e).splitlines()[0]}"
+        return f"Filled {field!r}."
+
+    async def screenshot(self, name: str) -> Path:
+        assert self.page
+        path = self.out_dir / "screenshots" / f"{name.replace('/', '_')}.png"
+        await self.page.screenshot(path=path, full_page=True)
+        return path
+
+    async def snapshot(self) -> str:
+        """Describe the current page in text for the model."""
+        assert self.page
+        data = await self.page.evaluate(SNAPSHOT_JS, CONTROL_LIMIT)
+        parts = [
+            f"URL: {self.page.url} ({self.device}, HTTP {self.status})",
+            f"Title: {data['title']}",
+            "Headings:\n" + "\n".join(data["headings"]),
+            "Controls:\n" + "\n".join(data["controls"]),
+            "Text:\n" + data["text"][:TEXT_LIMIT],
+        ]
+        if self.problems:
+            parts.append("Errors so far:\n" + "\n".join(self.problems[-10:]))
+        if self.blocked:
+            parts.append("Blocked (writes are off):\n" + "\n".join(self.blocked[-5:]))
+        return "\n\n".join(parts)

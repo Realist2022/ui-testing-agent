@@ -1,0 +1,31 @@
+{
+  "name": "My SnapShare",
+  "url": "https://www.mysnapshare.com",
+  "about": "An event photo sharing site: a host creates an event, guests scan a QR code and upload photos from their phones without signing up, and everyone sees them in a shared gallery.",
+  "pages": [
+    {
+      "path": "/",
+      "goal": "Explain mySnapShare to someone planning an event, show how it works and the prices, and lead them to sign up or get in touch."
+    },
+    {
+      "path": "/about",
+      "goal": "Tell visitors who is behind mySnapShare and why, and lead them on to the gallery or to sign up."
+    },
+    {
+      "path": "/gallery",
+      "goal": "Show what guests and hosts see in a shared event gallery, and what the Luxe package adds."
+    },
+    {
+      "path": "/contact-us",
+      "goal": "Let a visitor send a message about their event, and tell them clearly whether it was sent."
+    },
+    {
+      "env": "SNAPSHARE_GUEST_LINK",
+      "goal": "Let a guest who scanned the event's QR code upload photos and videos from their phone without signing up, and browse and like the event's photos."
+    },
+    {
+      "env": "SNAPSHARE_LIVE_LINK",
+      "goal": "Show the event's photos as guests share them, for people who can't be there, without letting them upload."
+    }
+  ]
+}

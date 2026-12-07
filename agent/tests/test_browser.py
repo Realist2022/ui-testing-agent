@@ -1,0 +1,23 @@
+async def test_snapshot_lists_controls(session):
+    text = await session.open("/", "desktop")
+    assert "Title: SnapTest" in text
+    assert "button: Download all" in text
+    assert "link: Sign up" in text
+    assert "Failed to load the gallery" in text
+
+
+async def test_click_and_fill(session):
+    await session.open("/", "desktop")
+    assert await session.fill("Your email", "guest@example.com") == "Filled 'Your email'."
+    text = await session.click("Pricing")
+    assert "There is no free plan" in text
+    assert (await session.click("Nothing here")).startswith("Could not click")
+    assert (await session.fill("Nothing here", "x")).startswith("Could not fill")
+
+
+async def test_writes_are_blocked(session):
+    await session.open("/", "desktop")
+    await session.fill("Your email", "guest@example.com")
+    text = await session.click("Join")
+    assert session.blocked[0].startswith("POST ")
+    assert "Blocked (writes are off)" in text

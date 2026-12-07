@@ -1,0 +1,19 @@
+{
+  "site": "SnapTest",
+  "url": "http://127.0.0.1:8080",
+  "started": "2026-01-01T10:00:00",
+  "summaries": {},
+  "skipped": [],
+  "findings": [
+    {
+      "page": "/",
+      "device": "phone",
+      "severity": "high",
+      "title": "Broken links",
+      "detail": "- `http://127.0.0.1:8080/missing.html (HTTP 404)`",
+      "fix": "Point these links at pages that exist.",
+      "source": "check"
+    }
+  ],
+  "screenshots": ["home-phone.png"]
+}

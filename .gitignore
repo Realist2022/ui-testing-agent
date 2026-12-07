@@ -5,3 +5,8 @@ __pycache__/
 .ruff_cache/
 .coverage
 reports/
+node_modules/
+dist/
+coverage/
+e2e/test-results/
+playwright-report/

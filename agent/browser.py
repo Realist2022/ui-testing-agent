@@ -5,7 +5,16 @@ import time
 from pathlib import Path
 from urllib.parse import urljoin, urlparse
 
-from playwright.async_api import Browser, BrowserContext, Page, Playwright, Request, Route
+from playwright.async_api import (
+    Browser,
+    BrowserContext,
+    ConsoleMessage,
+    Page,
+    Playwright,
+    Request,
+    Response,
+    Route,
+)
 from playwright.async_api import Error as PlaywrightError
 
 from agent import checks
@@ -77,7 +86,7 @@ class Session:
         self.context = await self.browser.new_context(**self.playwright.devices[DEVICES[device]])
         await self.context.route("**/*", self._guard)
         self.page = await self.context.new_page()
-        self.page.on("console", lambda m: m.type == "error" and self.problems.append(m.text))
+        self.page.on("console", self._console)
         self.page.on("pageerror", lambda e: self.problems.append(f"Uncaught error: {e}"))
         self.page.on("requestfailed", self._request_failed)
         self.page.on("response", self._response)
@@ -93,13 +102,17 @@ class Session:
         self.blocked.append(f"{request.method} {request.url}")
         await route.abort("blockedbyclient")
 
+    def _console(self, message: ConsoleMessage) -> None:
+        if message.type == "error" and "BLOCKED_BY_CLIENT" not in message.text:
+            self.problems.append(message.text)
+
     def _request_failed(self, request: Request) -> None:
         reason = request.failure or ""
         if "BLOCKED_BY_CLIENT" in reason or "ERR_ABORTED" in reason:
             return
         self.problems.append(f"Request failed: {request.method} {request.url} ({reason})")
 
-    def _response(self, response) -> None:
+    def _response(self, response: Response) -> None:
         if response.status >= 400:
             self.problems.append(
                 f"HTTP {response.status}: {response.request.method} {response.url}"

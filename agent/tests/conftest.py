@@ -8,11 +8,11 @@ from playwright.async_api import async_playwright
 
 from agent.browser import Session
 
-SITE = Path(__file__).parent / "site"
+SITE = Path(__file__).parents[2] / "data" / "evals" / "site"
 
 
 class QuietHandler(SimpleHTTPRequestHandler):
-    def log_message(self, *args):
+    def log_message(self, format, *args):
         pass
 
 

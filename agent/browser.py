@@ -2,6 +2,7 @@
 
 import os
 import time
+from dataclasses import replace
 from pathlib import Path
 from urllib.parse import urljoin, urlparse
 
@@ -20,7 +21,16 @@ from playwright.async_api import Error as PlaywrightError
 from agent import checks
 from agent.report import Finding
 
-DEVICES = {"desktop": "Desktop Chrome", "phone": "Pixel 7"}
+DEVICES = ("desktop", "phone")
+ENGINES = ("chromium", "firefox", "webkit")
+PROFILES = {
+    ("chromium", "desktop"): "Desktop Chrome",
+    ("chromium", "phone"): "Pixel 7",
+    ("firefox", "desktop"): "Desktop Firefox",
+    ("firefox", "phone"): "Pixel 7",
+    ("webkit", "desktop"): "Desktop Safari",
+    ("webkit", "phone"): "iPhone 15",
+}
 SAFE_METHODS = {"GET", "HEAD", "OPTIONS"}
 TEXT_LIMIT = 4000
 CONTROL_LIMIT = 60
@@ -49,11 +59,29 @@ SNAPSHOT_JS = """
 """
 
 
+def profile(playwright: Playwright, engine: str, device: str) -> dict:
+    """The screen and user agent for a device. Firefox can't act as a touch phone, so it gets
+    the phone's screen size only."""
+    options = dict(playwright.devices[PROFILES[engine, device]])
+    options.pop("default_browser_type")
+    if engine == "firefox" and device == "phone":
+        options = {"viewport": options["viewport"]}
+    return options
+
+
 class Session:
     """One browser, one tab at a time, with a desktop or phone context."""
 
-    def __init__(self, playwright: Playwright, base_url: str, out_dir: Path, allow_writes=False):
+    def __init__(
+        self,
+        playwright: Playwright,
+        base_url: str,
+        out_dir: Path,
+        allow_writes=False,
+        engine="chromium",
+    ):
         self.playwright = playwright
+        self.engine = engine
         self.base_url = base_url.rstrip("/")
         self.out_dir = out_dir
         self.allow_writes = allow_writes
@@ -69,9 +97,10 @@ class Session:
         self.link_status: dict[str, int] = {}
 
     async def start(self) -> None:
-        """Launch Chromium. CHROMIUM_PATH points at a browser of your own, if set."""
-        path = os.getenv("CHROMIUM_PATH")
-        self.browser = await self.playwright.chromium.launch(executable_path=path or None)
+        """Launch the browser. CHROMIUM_PATH points at a Chromium of your own, if set."""
+        path = os.getenv("CHROMIUM_PATH") if self.engine == "chromium" else None
+        launcher = getattr(self.playwright, self.engine)
+        self.browser = await launcher.launch(executable_path=path or None)
 
     async def close(self) -> None:
         if self.browser:
@@ -83,7 +112,9 @@ class Session:
         if self.context:
             await self.context.close()
         assert self.browser
-        self.context = await self.browser.new_context(**self.playwright.devices[DEVICES[device]])
+        self.context = await self.browser.new_context(
+            **profile(self.playwright, self.engine, device)
+        )
         await self.context.route("**/*", self._guard)
         self.page = await self.context.new_page()
         self.page.on("console", self._console)
@@ -135,9 +166,11 @@ class Session:
         seconds = time.monotonic() - started
         self.status = response.status if response else 0
         for finding in await checks.run(self, seconds):
+            finding = replace(finding, browser=self.engine)
             if finding not in self.findings:
                 self.findings.append(finding)
-        await self.screenshot(f"{path.strip('/') or 'home'}-{device}")
+        suffix = "" if self.engine == "chromium" else f"-{self.engine}"
+        await self.screenshot(f"{path.strip('/') or 'home'}-{device}{suffix}")
         return await self.snapshot()
 
     async def click(self, name: str) -> str:

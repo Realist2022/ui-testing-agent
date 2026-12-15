@@ -5,22 +5,44 @@ import asyncio
 import json
 import os
 import re
+import time
 from dataclasses import asdict
 from datetime import datetime
 from pathlib import Path
+from urllib.parse import urlparse
 
+from playwright.async_api import Error as PlaywrightError
 from playwright.async_api import async_playwright
 
 from agent import main
-from agent.browser import DEVICES, Session
-from agent.report import render
+from agent.browser import DEVICES, ENGINES, Session
+from agent.report import Finding, Usage, render
 
 ROOT = Path(__file__).parent.parent
+SITES = ROOT / "data" / "sites"
+
+
+def host(url: str) -> str:
+    """The address without www., so www.example.com and example.com are one site."""
+    return urlparse(url).netloc.lower().removeprefix("www.")
 
 
 def load_site(name: str) -> dict:
-    """Read sites/<name>.json, or a config file at the path given."""
-    path = Path(name) if name.endswith(".json") else ROOT / "data" / "sites" / f"{name}.json"
+    """Read data/sites/<name>.json or a config file at the path given. For a URL, use the
+    config with the same address if there is one, or else test its home page."""
+    if re.match(r"https?://", name):
+        url = name.rstrip("/")
+        for path in sorted(SITES.glob("*.json")):
+            site = json.loads(path.read_text())
+            if host(site["url"]) == host(url):
+                return {**site, "url": url}
+        return {
+            "name": host(url),
+            "url": url,
+            "about": "",
+            "pages": [{"path": "/", "goal": "Work as a visitor would expect."}],
+        }
+    path = Path(name) if name.endswith(".json") else SITES / f"{name}.json"
     return json.loads(path.read_text())
 
 
@@ -41,38 +63,77 @@ def pages(site: dict, only: str | None) -> tuple[list[dict], list[str]]:
     return chosen, skipped
 
 
+def reports_dir() -> Path:
+    return Path(os.getenv("REPORTS_DIR", ROOT / "reports"))
+
+
+def first_line(error: Exception) -> str:
+    return str(error).strip().splitlines()[0]
+
+
 async def test_site(
-    site: dict, base_url: str, only: str | None, use_agent: bool, allow_writes: bool
+    site: dict,
+    base_url: str,
+    only: str | None,
+    use_agent: bool,
+    allow_writes: bool,
+    browsers: tuple[str, ...] = ("chromium",),
 ) -> Path:
+    """Test the site in each browser. The AI pass runs in the first browser only, to keep the
+    cost down. A browser that fails is noted in the report and the others carry on."""
     started = datetime.now()
+    clock = time.monotonic()
     slug = re.sub(r"[^a-z0-9]+", "-", site["name"].lower()).strip("-")
-    out_dir = ROOT / "reports" / slug / f"{started:%Y-%m-%d_%H%M%S}"
+    out_dir = reports_dir() / slug / f"{started:%Y-%m-%d_%H%M%S}"
     (out_dir / "screenshots").mkdir(parents=True)
     chosen, skipped = pages(site, only)
     summaries: dict[str, str] = {}
+    findings: list[Finding] = []
+    errors: list[str] = []
+    usage = Usage()
     async with async_playwright() as playwright:
-        session = Session(playwright, base_url, out_dir, allow_writes)
-        await session.start()
-        try:
-            for page in chosen:
-                print(f"Testing {page['path']}")
-                for device in DEVICES:
-                    await session.open(page["path"], device)
-                if use_agent:
-                    summaries[page["path"]] = await main.run(
-                        site, page["path"], page["goal"], session
-                    )
-        finally:
-            await session.close()
+        for engine in browsers:
+            session = Session(playwright, base_url, out_dir, allow_writes, engine)
+            try:
+                await session.start()
+            except PlaywrightError as e:
+                errors.append(f"{engine}: couldn't start ({first_line(e)})")
+                continue
+            try:
+                for page in chosen:
+                    print(f"Testing {page['path']} in {engine}")
+                    try:
+                        for device in DEVICES:
+                            await session.open(page["path"], device)
+                        if use_agent and engine == browsers[0]:
+                            summaries[page["path"]] = await main.run(
+                                site, page["path"], page["goal"], session, usage=usage
+                            )
+                    except PlaywrightError as e:
+                        errors.append(f"{page['path']} in {engine}: {first_line(e)}")
+            finally:
+                await session.close()
+            findings += session.findings
+    seconds = round(time.monotonic() - clock, 1)
     report = out_dir / "report.md"
-    report.write_text(render(site["name"], session.findings, base_url, started, summaries, skipped))
+    report.write_text(
+        render(
+            site["name"], findings, base_url, started, summaries, skipped, errors, seconds, usage
+        )
+    )
     run = {
         "site": site["name"],
         "url": base_url,
         "started": started.isoformat(timespec="seconds"),
+        "browsers": list(browsers),
+        "duration_seconds": seconds,
+        "tokens": {"input": usage.input_tokens, "output": usage.output_tokens},
+        "estimated_cost_usd": round(usage.cost_usd, 6),
         "summaries": summaries,
         "skipped": skipped,
-        "findings": [asdict(f) for f in session.findings],
+        "errors": errors,
+        "findings": [{"id": f.id, **asdict(f)} for f in findings],
+        "dismissed_finding_ids": [],
         "screenshots": sorted(p.name for p in (out_dir / "screenshots").glob("*.png")),
     }
     (out_dir / "report.json").write_text(json.dumps(run, indent=2))
@@ -81,15 +142,21 @@ async def test_site(
 
 def cli() -> None:
     parser = argparse.ArgumentParser(description="Test a website's UI in a real browser.")
-    parser.add_argument("site", help="a config in data/sites/, such as snapshare, or a path to one")
+    parser.add_argument(
+        "site", help="a config in data/sites/ such as snapshare, a path to one, or a URL"
+    )
     parser.add_argument("page", nargs="?", help="one page to test, such as /about")
     parser.add_argument("--url", help="test another address, such as http://localhost:3000")
+    parser.add_argument("--browser", choices=[*ENGINES, "all"], default="chromium")
     parser.add_argument("--checks-only", action="store_true", help="skip the AI agent")
     parser.add_argument("--allow-writes", action="store_true", help="let forms really submit")
     args = parser.parse_args()
     site = load_site(args.site)
     url = args.url or site["url"]
-    report = asyncio.run(test_site(site, url, args.page, not args.checks_only, args.allow_writes))
+    browsers = ENGINES if args.browser == "all" else (args.browser,)
+    report = asyncio.run(
+        test_site(site, url, args.page, not args.checks_only, args.allow_writes, browsers)
+    )
     print(f"Report: {report}")
 
 

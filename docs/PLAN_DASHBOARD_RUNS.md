@@ -21,6 +21,12 @@ often each kind of check is wrong.
   listens on localhost, so only the person at the computer can start a run.
 - **Cost comes from OpenRouter, not a price table.** Token counts come from each model reply;
   the cost is what OpenRouter reports for it, and blank when it reports none.
+- **Gemini's edge cases.** A pasted URL is named after its host without `www.`, with the port
+  kept as `localhost-3000` in folder names, and a URL with the same address as a config in
+  `data/sites/` uses that config, so its runs are compared with the CLI's. With several browsers,
+  one that fails to start or times out on a page is noted under "Not tested" and the others'
+  findings and screenshots are kept.
+- **The AI pass runs in the first browser only**, so `--browser all` doesn't triple the cost.
 - **Findings get a stable id**, a short hash of page, title, detail and source, so a dismissal
   survives re-rendering and "new since the last run" can compare runs.
 
@@ -30,29 +36,29 @@ often each kind of check is wrong.
 iPhone 15 in WebKit, and a phone-sized window in Firefox, which can't emulate a touch device. Each
 finding and screenshot records its browser.
 
-- [ ] `uv run -m agent snapshare --checks-only --browser firefox` writes a report with Firefox
-      screenshots
-- [ ] `--browser all` tests each page in three browsers, and a finding seen in all three is listed
+- [x] `--browser firefox` launches Firefox and names screenshots `home-phone-firefox.png`
+      (checked with a stub; the sandbox can't download Firefox, so run it once on your computer)
+- [x] `--browser all` tests each page in three browsers, and a finding seen in all three is listed
       once with its browsers
-- [ ] Without `--browser`, runs and reports are as before, and old `report.json` files still load
-- [ ] Tests for engine and device choice; `uv run playwright install firefox webkit` in the setup
+- [x] Without `--browser`, runs and reports are as before, and old `report.json` files still load
+- [x] Tests for engine and device choice; `uv run playwright install firefox webkit` in the setup
       guide
 
 ## Phase 2: a URL as the site
 
-- [ ] `uv run -m agent https://example.com --checks-only` tests the home page and names the run
-      after the host
-- [ ] `uv run -m agent snapshare` and a path to a `.json` config work as before
-- [ ] Tests for the in-memory config
+- [x] `uv run -m agent https://example.com --checks-only` tests the home page and names the run
+      after the host (checked against the eval site on 127.0.0.1:8765)
+- [x] `uv run -m agent snapshare` and a path to a `.json` config work as before
+- [x] Tests for the in-memory config
 
 ## Phase 3: run metrics in report.json
 
 Add `duration_seconds`, `tokens` (input and output), `estimated_cost_usd`, `browsers`,
 `dismissed_finding_ids` (empty) and an `id` on each finding.
 
-- [ ] A stub model reporting usage gives the summed tokens and cost in `report.json`, with a test
-- [ ] A `--checks-only` run has zero tokens and a cost of 0
-- [ ] The Markdown report shows duration and cost under the counts
+- [x] A stub model reporting usage gives the summed tokens and cost in `report.json`, with a test
+- [x] A `--checks-only` run has zero tokens and a cost of 0
+- [x] The Markdown report shows duration and cost under the counts
 
 ## Phase 4: the backend
 
@@ -63,9 +69,9 @@ Add `duration_seconds`, `tokens` (input and output), `estimated_cost_usd`, `brow
   `dismissed_finding_ids` in `report.json`
 - `GET /api/runs/{site}/{run}` adds `new_finding_ids`: findings not in the site's previous run
 
-- [ ] Each operation has a test, with the child process stubbed so no browser starts
-- [ ] A URL that isn't http or https is refused with 422
-- [ ] Dismissing an unknown finding id gives 404
+- [x] Each operation has a test, with the child process stubbed so no browser starts
+- [x] A URL that isn't http or https is refused with 422
+- [x] Dismissing an unknown finding id gives 404
 
 ## Phase 5: the dashboard
 
@@ -77,11 +83,11 @@ Add `duration_seconds`, `tokens` (input and output), `estimated_cost_usd`, `brow
 - "Dismiss false positive" on each finding, and "Restore" on a dismissed one. Dismissed findings
   are hidden unless "Show dismissed" is ticked.
 
-- [ ] vitest for the form, the cards and dismissing, with `fetch` stubbed
-- [ ] An e2e test dismisses a finding on a sample run and sees the count change
-- [ ] Checked in the browser on desktop and phone widths, in the brand colours
+- [x] vitest for the form, the cards and dismissing, with `fetch` stubbed
+- [x] An e2e test dismisses a finding on a sample run and sees the count change
+- [x] Checked in the browser on desktop and phone widths, in the brand colours
 
 ## Phase 6: hand over
 
-- [ ] `npm run check` passes
-- [ ] `docs/STATUS.md`, `docs/SPEC.md` and the README list the new commands and the dashboard form
+- [x] `npm run check` passes
+- [x] `docs/STATUS.md`, `docs/SPEC.md` and the README list the new commands and the dashboard form

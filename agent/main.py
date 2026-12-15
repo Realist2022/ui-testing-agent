@@ -7,12 +7,13 @@ from typing import Literal
 from dotenv import load_dotenv
 from langchain.agents import create_agent
 from langchain_core.language_models import BaseChatModel
+from langchain_core.messages import AIMessage
 from langchain_core.tools import tool
 from langchain_openai import ChatOpenAI
 from pydantic import SecretStr
 
 from agent.browser import Session
-from agent.report import Finding
+from agent.report import Finding, Usage
 
 load_dotenv(override=True)
 
@@ -74,17 +75,43 @@ def tools(session: Session) -> list:
     ) -> str:
         """Record a problem on the current page: a short title, what you saw, and what to change."""
         session.findings.append(
-            Finding(session.path, session.device, severity, title, detail, fix, source="agent")
+            Finding(
+                session.path,
+                session.device,
+                severity,
+                title,
+                detail,
+                fix,
+                source="agent",
+                browser=session.engine,
+            )
         )
         return "Recorded."
 
     return [open_page, click, fill, report_issue]
 
 
+def add_usage(usage: Usage, messages: list) -> None:
+    """Add up the tokens in the model's replies, and the cost OpenRouter reported for them."""
+    for message in messages:
+        if not isinstance(message, AIMessage):
+            continue
+        if message.usage_metadata:
+            usage.input_tokens += message.usage_metadata["input_tokens"]
+            usage.output_tokens += message.usage_metadata["output_tokens"]
+        usage.cost_usd += message.response_metadata.get("token_usage", {}).get("cost") or 0
+
+
 async def run(
-    site: dict, path: str, goal: str, session: Session, llm: BaseChatModel | None = None
+    site: dict,
+    path: str,
+    goal: str,
+    session: Session,
+    llm: BaseChatModel | None = None,
+    usage: Usage | None = None,
 ) -> str:
-    """Test one page of a site and return the agent's summary. Its issues go in session.findings."""
+    """Test one page of a site and return the agent's summary. Its issues go in session.findings,
+    and what the model used is added to usage."""
     prompt = SYSTEM_PROMPT.format(
         name=site["name"], about=site["about"], checklist=CHECKLIST.read_text()
     )
@@ -93,4 +120,6 @@ async def run(
         {"messages": [{"role": "user", "content": f"Test the page {path}. It should: {goal}"}]},
         config={"recursion_limit": STEP_LIMIT},
     )
+    if usage is not None:
+        add_usage(usage, result["messages"])
     return result["messages"][-1].text

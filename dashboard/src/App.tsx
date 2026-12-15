@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { NewRun } from "./NewRun";
 import { RunView } from "./RunView";
 import { getJson, type RunSummary, SEVERITIES } from "./types";
 
@@ -7,16 +8,18 @@ export function App() {
   const [error, setError] = useState(false);
   const [selected, setSelected] = useState<string | null>(null);
 
-  useEffect(() => {
+  function load(select?: string) {
     getJson<RunSummary[]>("/api/runs")
       .then((list) => {
         setRuns(list);
-        setSelected(list[0]?.id ?? null);
+        setSelected(select ?? list.at(0)?.id ?? null);
       })
       .catch(() => {
         setError(true);
       });
-  }, []);
+  }
+
+  useEffect(load, []);
 
   return (
     <div className="layout">
@@ -25,7 +28,8 @@ export function App() {
         {error && <p>The backend isn't running. Start it with npm run dev.</p>}
         {runs?.length === 0 && (
           <p>
-            No runs yet. Run <code>uv run -m agent snapshare</code> to make one.
+            No runs yet. Test a site above, or run{" "}
+            <code>uv run -m agent snapshare</code>.
           </p>
         )}
         <nav aria-label="Test runs">
@@ -52,7 +56,10 @@ export function App() {
           ))}
         </nav>
       </aside>
-      <main>{selected && <RunView id={selected} />}</main>
+      <main>
+        <NewRun onDone={load} />
+        {selected && <RunView key={selected} id={selected} />}
+      </main>
     </div>
   );
 }

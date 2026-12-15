@@ -51,4 +51,14 @@ npm run dev
 ```
 
 The first command tests My SnapShare without the AI and writes a report to `reports/`. The
-second starts the dashboard at http://localhost:5173, where the run shows up.
+second starts the dashboard at http://localhost:5173, where the run shows up. You can also paste
+a URL into the dashboard and press Test.
+
+## Firefox and WebKit (optional)
+
+To test in Firefox and WebKit, the engine behind Safari, as well as Chromium:
+
+```
+uv run playwright install firefox webkit
+uv run -m agent snapshare --checks-only --browser all
+```

@@ -18,6 +18,19 @@ dashboard) and `screenshots/`. `npm run dev` shows every run at http://localhost
 - **agent**: the AI's judgment after using the page. Read it as a reviewer's note: most are
   worth fixing, and some will be matters of taste.
 
+## Browsers
+
+A run in several browsers (`--browser all`) lists each problem once, with the browsers it
+appeared in. If a browser fails to start or a page times out in it, the report says so under
+"Not tested" and the other browsers' results are kept. The AI pass runs in the first browser
+only, to keep the cost down.
+
+## False positives
+
+On the dashboard, "Dismiss false positive" hides a finding that isn't a real problem and records
+it in the run's `report.json`. The "Dismissed as false positives" card counts them for the
+automatic checks and the AI apart, which shows which side needs work. "Restore" undoes it.
+
 ## Running locally
 
 If you test `npm run dev` of your site with its backend stopped, the page's calls to the backend

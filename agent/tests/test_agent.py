@@ -4,7 +4,7 @@ from langchain_core.language_models.fake_chat_models import GenericFakeChatModel
 from langchain_core.messages import AIMessage
 
 from agent import main
-from agent.report import render
+from agent.report import Usage, render
 
 
 class StubModel(GenericFakeChatModel):
@@ -14,8 +14,16 @@ class StubModel(GenericFakeChatModel):
         return self
 
 
+USAGE = {"input_tokens": 100, "output_tokens": 20, "total_tokens": 120}
+
+
 def call(name, args, id):
-    return AIMessage(content="", tool_calls=[{"name": name, "args": args, "id": id}])
+    return AIMessage(
+        content="",
+        tool_calls=[{"name": name, "args": args, "id": id}],
+        usage_metadata=USAGE,
+        response_metadata={"token_usage": {"cost": 0.001}},
+    )
 
 
 async def test_run(session):
@@ -35,7 +43,12 @@ async def test_run(session):
         AIMessage(content="The home page loads but Download all is dead."),
     ]
     site = {"name": "SnapTest", "about": "A test site."}
-    summary = await main.run(site, "/", "Sell.", session, StubModel(messages=iter(replies)))
+    usage = Usage()
+    summary = await main.run(
+        site, "/", "Sell.", session, StubModel(messages=iter(replies)), usage=usage
+    )
+    assert (usage.input_tokens, usage.output_tokens) == (300, 60)
+    assert round(usage.cost_usd, 4) == 0.003
     assert summary == "The home page loads but Download all is dead."
     issue = next(f for f in session.findings if f.source == "agent")
     assert (issue.page, issue.device, issue.title) == ("/", "phone", "Download all does nothing")

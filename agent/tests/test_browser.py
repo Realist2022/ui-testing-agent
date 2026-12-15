@@ -1,3 +1,6 @@
+from agent.browser import profile
+
+
 async def test_snapshot_lists_controls(session):
     text = await session.open("/", "desktop")
     assert "Title: SnapTest" in text
@@ -21,3 +24,11 @@ async def test_writes_are_blocked(session):
     text = await session.click("Join")
     assert session.blocked[0].startswith("POST ")
     assert "Blocked (writes are off)" in text
+
+
+def test_profiles(session):
+    devices = session.playwright
+    assert profile(devices, "chromium", "phone")["is_mobile"]
+    assert "iPhone" in profile(devices, "webkit", "phone")["user_agent"]
+    assert profile(devices, "firefox", "phone") == {"viewport": {"width": 412, "height": 839}}
+    assert "Firefox" in profile(devices, "firefox", "desktop")["user_agent"]

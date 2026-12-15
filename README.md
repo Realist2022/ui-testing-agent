@@ -14,6 +14,10 @@ Each page gets two passes:
 2. **The AI agent** (LangChain on OpenRouter) reads the page, clicks through it, fills its forms
    and reports what a visitor would trip over, using the checklist in `context/`.
 
+Start a run from the command line or by pasting a URL into the dashboard, in Chromium, Firefox
+or WebKit. Each run records its duration and AI cost, marks findings that are new since the last
+run, and lets you dismiss false positives.
+
 Forms never really submit: the browser blocks every request that would change data (sign-ups,
 messages, payments), unless you pass `--allow-writes`.
 

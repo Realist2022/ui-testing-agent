@@ -21,6 +21,9 @@ would, and says what to fix or change. For each page it should:
 
 - A report for each run, most serious first, that we can read as a file.
 - A dashboard listing every run, with each run's findings, page summaries and screenshots.
+- A way to test a URL from the dashboard, in Chromium, Firefox or WebKit.
+- What each run cost and how long it took, and which findings are new since the last run.
+- A way to dismiss a false positive, and a count of them for the checks and the AI apart.
 
 ## Rules
 

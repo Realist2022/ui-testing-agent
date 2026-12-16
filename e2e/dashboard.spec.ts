@@ -12,3 +12,21 @@ test("the dashboard shows a run's findings and screenshots", async ({
   ).toBeVisible();
   await expect(page.getByAltText("Screenshot of home-phone")).toBeVisible();
 });
+
+test("a finding can be dismissed as a false positive and restored", async ({
+  page,
+}) => {
+  await page.goto("/");
+  await expect(page.getByLabel("Site to test")).toBeVisible();
+  await expect(page.getByRole("radio", { name: "All" })).toBeVisible();
+  const dismissed = page.getByRole("region", {
+    name: "Dismissed as false positives",
+  });
+  await expect(dismissed).toContainText("Automatic checks: 0 of 1");
+  await page.getByRole("button", { name: "Dismiss false positive" }).click();
+  await expect(page.getByText("Nothing to fix.")).toBeVisible();
+  await expect(dismissed).toContainText("Automatic checks: 1 of 1");
+  await page.getByLabel("Show dismissed").check();
+  await page.getByRole("button", { name: "Restore" }).click();
+  await expect(dismissed).toContainText("Automatic checks: 0 of 1");
+});

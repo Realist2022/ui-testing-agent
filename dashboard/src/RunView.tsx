@@ -1,23 +1,27 @@
-import { useEffect, useState } from "react";
+import { type ReactNode, useEffect, useState } from "react";
 import {
   type Finding,
   getJson,
+  postJson,
   type Run,
   SEVERITIES,
   type Severity,
 } from "./types";
 
-function merged(
-  findings: Finding[],
-): { finding: Finding; devices: string[] }[] {
-  const groups = new Map<string, { finding: Finding; devices: string[] }>();
+interface Group {
+  finding: Finding;
+  devices: string[];
+  browsers: string[];
+}
+
+function merged(findings: Finding[]): Group[] {
+  const groups = new Map<string, Group>();
   for (const f of findings) {
-    const key = [f.page, f.severity, f.title, f.detail, f.fix, f.source].join(
-      "|",
-    );
-    const group = groups.get(key) ?? { finding: f, devices: [] };
+    const group = groups.get(f.id) ?? { finding: f, devices: [], browsers: [] };
     if (!group.devices.includes(f.device)) group.devices.push(f.device);
-    groups.set(key, group);
+    const browser = f.browser ?? "chromium";
+    if (!group.browsers.includes(browser)) group.browsers.push(browser);
+    groups.set(f.id, group);
   }
   return [...groups.values()];
 }
@@ -36,23 +40,99 @@ function Detail({ text }: Readonly<{ text: string }>) {
   );
 }
 
+function Card({
+  title,
+  children,
+}: Readonly<{ title: string; children: ReactNode }>) {
+  return (
+    <section className="card" aria-label={title}>
+      <h3>{title}</h3>
+      {children}
+    </section>
+  );
+}
+
+function Metrics({ run, groups }: Readonly<{ run: Run; groups: Group[] }>) {
+  const dismissed = new Set(run.dismissed_finding_ids);
+  const count = (source: Finding["source"], wasDismissed: boolean) =>
+    groups.filter(
+      (g) =>
+        g.finding.source === source &&
+        dismissed.has(g.finding.id) === wasDismissed,
+    ).length;
+  const of = (source: Finding["source"]) =>
+    `${String(count(source, true))} of ${String(count(source, true) + count(source, false))}`;
+  const cost = run.estimated_cost_usd;
+  return (
+    <div className="cards">
+      <Card title="Findings">
+        <p>
+          <strong>{count("check", false)}</strong> from automatic checks
+        </p>
+        <p>
+          <strong>{count("agent", false)}</strong> from the AI
+        </p>
+      </Card>
+      <Card title="New since last run">
+        {run.new_finding_ids === null ? (
+          <p>First run of this site</p>
+        ) : (
+          <p>
+            <strong>{run.new_finding_ids.length}</strong> new
+          </p>
+        )}
+      </Card>
+      <Card title="Dismissed as false positives">
+        <p>Automatic checks: {of("check")}</p>
+        <p>AI: {of("agent")}</p>
+      </Card>
+      <Card title="Cost and time">
+        {run.duration_seconds === undefined ? (
+          <p>Not recorded</p>
+        ) : (
+          <>
+            <p>{Math.round(run.duration_seconds)} seconds</p>
+            <p>{cost ? `$${cost.toFixed(4)} for the AI` : "No AI cost"}</p>
+          </>
+        )}
+      </Card>
+    </div>
+  );
+}
+
 export function RunView({ id }: Readonly<{ id: string }>) {
   const [run, setRun] = useState<Run | null>(null);
   const [severity, setSeverity] = useState<Severity | "all">("all");
+  const [showDismissed, setShowDismissed] = useState(false);
 
   useEffect(() => {
     void getJson<Run>(`/api/runs/${id}`).then(setRun);
   }, [id]);
 
   if (!run) return <p>Loading…</p>;
-  const groups = merged(run.findings).filter(
-    ({ finding }) => severity === "all" || finding.severity === severity,
+  const all = merged(run.findings);
+  const dismissed = new Set(run.dismissed_finding_ids);
+  const fresh = new Set(run.new_finding_ids ?? []);
+  const groups = all.filter(
+    ({ finding }) =>
+      (severity === "all" || finding.severity === severity) &&
+      (showDismissed || !dismissed.has(finding.id)),
   );
   groups.sort(
     (a, b) =>
       SEVERITIES.indexOf(a.finding.severity) -
       SEVERITIES.indexOf(b.finding.severity),
   );
+  const manyBrowsers = new Set(all.flatMap((g) => g.browsers)).size > 1;
+
+  async function toggle(finding: Finding) {
+    if (!run) return;
+    const action = dismissed.has(finding.id) ? "restore" : "dismiss";
+    const ids = await postJson<string[]>(
+      `/api/runs/${id}/findings/${finding.id}/${action}`,
+    );
+    setRun({ ...run, dismissed_finding_ids: ids });
+  }
 
   return (
     <>
@@ -62,52 +142,79 @@ export function RunView({ id }: Readonly<{ id: string }>) {
           <a href={run.url}>{run.url}</a>, tested{" "}
           {new Date(run.started).toLocaleString()}
         </p>
+        <Metrics run={run} groups={all} />
         {Object.entries(run.summaries).map(([page, text]) => (
           <p key={page}>
             <strong>{page}</strong>: {text}
           </p>
         ))}
         {run.skipped.length > 0 && <p>Not tested: {run.skipped.join("; ")}</p>}
+        {run.errors?.map((error) => (
+          <p key={error}>Couldn't test {error}</p>
+        ))}
       </section>
 
       <section className="panel">
         <h2>What to fix</h2>
-        <label>
-          Show{" "}
-          <select
-            value={severity}
-            onChange={(e) => {
-              setSeverity(e.target.value as Severity | "all");
-            }}
-          >
-            <option value="all">all</option>
-            {SEVERITIES.map((s) => (
-              <option key={s} value={s}>
-                {s}
-              </option>
-            ))}
-          </select>
-        </label>
+        <div className="filters">
+          <label>
+            Show{" "}
+            <select
+              value={severity}
+              onChange={(e) => {
+                setSeverity(e.target.value as Severity | "all");
+              }}
+            >
+              <option value="all">all</option>
+              {SEVERITIES.map((s) => (
+                <option key={s} value={s}>
+                  {s}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label>
+            <input
+              type="checkbox"
+              checked={showDismissed}
+              onChange={(e) => {
+                setShowDismissed(e.target.checked);
+              }}
+            />{" "}
+            Show dismissed
+          </label>
+        </div>
         {groups.length === 0 && <p>Nothing to fix.</p>}
-        {groups.map(({ finding, devices }) => (
+        {groups.map(({ finding, devices, browsers }) => (
           <article
-            key={[finding.page, finding.title, finding.detail].join("|")}
-            className="finding"
+            key={finding.id}
+            className={
+              dismissed.has(finding.id) ? "finding dismissed" : "finding"
+            }
           >
             <h3>
               <span className={`badge ${finding.severity}`}>
                 {finding.severity}
               </span>{" "}
+              {fresh.has(finding.id) && <span className="badge new">new</span>}{" "}
               {finding.title}
             </h3>
             <p className="meta">
-              {finding.page} on {devices.join(", ")} (
+              {finding.page} on {devices.join(", ")}
+              {manyBrowsers && ` in ${browsers.join(", ")}`} (
               {finding.source === "agent" ? "agent" : "automatic check"})
             </p>
             <Detail text={finding.detail} />
             <p>
               <strong>Fix:</strong> {finding.fix}
             </p>
+            <button
+              type="button"
+              className="quiet"
+              onClick={() => void toggle(finding)}
+            >
+              {dismissed.has(finding.id) ? "Restore" : "Dismiss false positive"}
+            </button>
           </article>
         ))}
       </section>

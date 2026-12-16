@@ -30,6 +30,10 @@ A page with `env` in place of `path` takes its link from that variable in `.env`
 a path. Without it, the page is listed under "Not tested". Use this for links with a secret key
 in them, such as an event's guest link, so they stay out of git.
 
+The browser opens the real link, but everywhere else it's masked: the report, the dashboard, the
+findings' ids and what the AI sees. A key such as `?k=` shows as `***`, and an ID in the path is
+shortened to its first and last 4 characters, such as `/guest/bf84...7668`.
+
 ## Testing a copy of the site
 
 `--url` tests another address with the same pages, such as `npm run dev` on

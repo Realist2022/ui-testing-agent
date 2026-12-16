@@ -4,7 +4,8 @@ Built:
 
 - `agent/`: the automatic checks and the AI pass on desktop and phone, in Chromium, Firefox or
   WebKit, with write blocking, screenshots, and a report in Markdown and JSON for each run,
-  including its duration, tokens and OpenRouter cost
+  including its duration, tokens and OpenRouter cost, with private links masked everywhere but
+  the browser
 - `backend/`: `GET /api/health`, `GET /api/runs`, `GET /api/runs/{site}/{run}` (with the
   findings new since the site's previous run) and each run's screenshots; `POST /api/runs` and
   `GET /api/jobs/{job_id}` to start and follow a run; dismissing and restoring a finding

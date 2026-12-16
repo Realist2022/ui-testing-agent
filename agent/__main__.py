@@ -16,6 +16,7 @@ from playwright.async_api import async_playwright
 
 from agent import main
 from agent.browser import DEVICES, ENGINES, Session
+from agent.privacy import sanitize_url
 from agent.report import Finding, Usage, render
 
 ROOT = Path(__file__).parent.parent
@@ -101,16 +102,17 @@ async def test_site(
                 continue
             try:
                 for page in chosen:
-                    print(f"Testing {page['path']} in {engine}")
+                    shown = sanitize_url(page["path"])
+                    print(f"Testing {shown} in {engine}")
                     try:
                         for device in DEVICES:
                             await session.open(page["path"], device)
                         if use_agent and engine == browsers[0]:
-                            summaries[page["path"]] = await main.run(
+                            summaries[shown] = await main.run(
                                 site, page["path"], page["goal"], session, usage=usage
                             )
                     except PlaywrightError as e:
-                        errors.append(f"{page['path']} in {engine}: {first_line(e)}")
+                        errors.append(sanitize_url(f"{shown} in {engine}: {first_line(e)}"))
             finally:
                 await session.close()
             findings += session.findings

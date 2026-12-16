@@ -20,6 +20,7 @@ from playwright.async_api import (
 from playwright.async_api import Error as PlaywrightError
 
 from agent import checks
+from agent.privacy import sanitize_url
 from agent.report import Finding
 
 DEVICES = ("desktop", "phone")
@@ -96,6 +97,7 @@ class Session:
         self.blocked: list[str] = []
         self.findings: list[Finding] = []
         self.link_status: dict[str, int] = {}
+        self.raw_paths: dict[str, str] = {}
 
     async def start(self) -> None:
         """Launch the browser. CHROMIUM_PATH points at a Chromium of your own, if set."""
@@ -157,12 +159,15 @@ class Session:
         return urlparse(url).netloc == urlparse(self.base_url).netloc
 
     async def open(self, path: str, device: str) -> str:
-        """Open a page, run the automatic checks on it and return a snapshot."""
+        """Open a page, run the automatic checks on it and return a snapshot. The path may be
+        the masked form of a private link opened before, as the model only sees that."""
+        raw = self.raw_paths.get(path, path)
+        self.path = sanitize_url(raw)
+        self.raw_paths[self.path] = raw
         page = await self._use_device(device)
         self.problems = []
-        self.path = path
         started = time.monotonic()
-        response = await page.goto(self.url(path), wait_until="load")
+        response = await page.goto(self.url(raw), wait_until="load")
         await page.wait_for_timeout(1500)
         seconds = time.monotonic() - started
         self.status = response.status if response else 0
@@ -171,7 +176,7 @@ class Session:
             if finding not in self.findings:
                 self.findings.append(finding)
         suffix = "" if self.engine == "chromium" else f"-{self.engine}"
-        name = urlparse(path).path.strip("/") or "home"
+        name = urlparse(self.path).path.strip("/") or "home"
         await self.screenshot(f"{name}-{device}{suffix}")
         return await self.snapshot()
 
@@ -212,7 +217,7 @@ class Session:
         return path
 
     async def snapshot(self) -> str:
-        """Describe the current page in text for the model."""
+        """Describe the current page in text for the model, with private links masked."""
         assert self.page
         data = await self.page.evaluate(SNAPSHOT_JS, CONTROL_LIMIT)
         parts = [
@@ -226,4 +231,4 @@ class Session:
             parts.append("Errors so far:\n" + "\n".join(self.problems[-10:]))
         if self.blocked:
             parts.append("Blocked (writes are off):\n" + "\n".join(self.blocked[-5:]))
-        return "\n\n".join(parts)
+        return sanitize_url("\n\n".join(parts))

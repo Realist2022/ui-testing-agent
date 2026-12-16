@@ -13,6 +13,7 @@ from langchain_openai import ChatOpenAI
 from pydantic import SecretStr
 
 from agent.browser import Session
+from agent.privacy import sanitize_url
 from agent.report import Finding, Usage
 
 load_dotenv(override=True)
@@ -117,9 +118,16 @@ async def run(
     )
     agent = create_agent(llm or model(), tools=tools(session), system_prompt=prompt)
     result = await agent.ainvoke(
-        {"messages": [{"role": "user", "content": f"Test the page {path}. It should: {goal}"}]},
+        {
+            "messages": [
+                {
+                    "role": "user",
+                    "content": f"Test the page {sanitize_url(path)}. It should: {goal}",
+                }
+            ]
+        },
         config={"recursion_limit": STEP_LIMIT},
     )
     if usage is not None:
         add_usage(usage, result["messages"])
-    return result["messages"][-1].text
+    return sanitize_url(result["messages"][-1].text)

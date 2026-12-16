@@ -29,6 +29,14 @@ async def test_clean_page(session):
     assert (session.out_dir / "screenshots" / "pricing.html-desktop.png").exists()
 
 
+async def test_screenshot_name_from_a_private_link(session, site_url):
+    # A private link is a full URL with a key; Windows can't save ? in a file name,
+    # and the key shouldn't end up in one either.
+    await session.open(f"{site_url}/pricing.html?k=secret", "desktop")
+    names = [p.name for p in (session.out_dir / "screenshots").iterdir()]
+    assert names == ["pricing.html-desktop.png"]
+
+
 async def test_missing_page(session):
     await session.open("/nope", "desktop")
     assert "Page returns HTTP 404" in titles(session.findings)

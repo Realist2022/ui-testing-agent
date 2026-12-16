@@ -1,6 +1,7 @@
 """A Playwright browser session that records what goes wrong on each page."""
 
 import os
+import re
 import time
 from dataclasses import replace
 from pathlib import Path
@@ -170,7 +171,8 @@ class Session:
             if finding not in self.findings:
                 self.findings.append(finding)
         suffix = "" if self.engine == "chromium" else f"-{self.engine}"
-        await self.screenshot(f"{path.strip('/') or 'home'}-{device}{suffix}")
+        name = urlparse(path).path.strip("/") or "home"
+        await self.screenshot(f"{name}-{device}{suffix}")
         return await self.snapshot()
 
     async def click(self, name: str) -> str:
@@ -201,8 +203,11 @@ class Session:
         return f"Filled {field!r}."
 
     async def screenshot(self, name: str) -> Path:
+        """Save a full-page screenshot. The name keeps only letters, digits, dots and
+        dashes, as Windows refuses ? : * and the like in file names."""
         assert self.page
-        path = self.out_dir / "screenshots" / f"{name.replace('/', '_')}.png"
+        safe = re.sub(r"[^\w.-]", "_", name)
+        path = self.out_dir / "screenshots" / f"{safe}.png"
         await self.page.screenshot(path=path, full_page=True)
         return path
 

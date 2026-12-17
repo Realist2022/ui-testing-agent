@@ -30,3 +30,13 @@ test("a finding can be dismissed as a false positive and restored", async ({
   await page.getByRole("button", { name: "Restore" }).click();
   await expect(dismissed).toContainText("Automatic checks: 0 of 1");
 });
+
+test("a finding's fix prompt can be copied", async ({ page, context }) => {
+  await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+  await page.goto("/");
+  await page.getByRole("button", { name: "Copy fix prompt" }).click();
+  await expect(page.getByRole("button", { name: "Copied" })).toBeVisible();
+  const copied = await page.evaluate(() => navigator.clipboard.readText());
+  expect(copied).toContain("# Fix: Broken links");
+  expect(copied).toContain("## Done when");
+});

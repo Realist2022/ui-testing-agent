@@ -271,3 +271,42 @@ button.quiet {
 .finding.dismissed {
   opacity: 0.55;
 }
+
+button.quiet:disabled {
+  color: var(--ink);
+  opacity: 0.5;
+  cursor: default;
+}
+
+.filters {
+  align-items: center;
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 16px;
+}
+
+.manual-copy {
+  margin-top: 12px;
+  padding: 12px 16px;
+  border-radius: 8px;
+  background: var(--page);
+}
+
+.manual-copy p {
+  margin-top: 0;
+}
+
+.manual-copy textarea {
+  display: block;
+  box-sizing: border-box;
+  width: 100%;
+  margin-bottom: 8px;
+  font-family: "JetBrains Mono", monospace;
+  font-size: 0.8rem;
+  border: 1px solid #d5d8e0;
+  border-radius: 8px;
+  padding: 8px;
+}

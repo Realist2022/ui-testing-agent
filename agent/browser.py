@@ -98,6 +98,7 @@ class Session:
         self.findings: list[Finding] = []
         self.link_status: dict[str, int] = {}
         self.raw_paths: dict[str, str] = {}
+        self.viewport = ""
 
     async def start(self) -> None:
         """Launch the browser. CHROMIUM_PATH points at a Chromium of your own, if set."""
@@ -171,8 +172,10 @@ class Session:
         await page.wait_for_timeout(1500)
         seconds = time.monotonic() - started
         self.status = response.status if response else 0
+        size = page.viewport_size
+        self.viewport = f"{size['width']}x{size['height']}" if size else ""
         for finding in await checks.run(self, seconds):
-            finding = replace(finding, browser=self.engine)
+            finding = replace(finding, browser=self.engine, viewport=self.viewport)
             if finding not in self.findings:
                 self.findings.append(finding)
         suffix = "" if self.engine == "chromium" else f"-{self.engine}"

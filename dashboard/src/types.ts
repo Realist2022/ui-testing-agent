@@ -18,6 +18,10 @@ export interface Finding {
   detail: string;
   fix: string;
   source: "check" | "agent";
+  viewport?: string;
+  element?: string;
+  steps?: string;
+  fix_prompt: string;
 }
 
 export interface Run {
@@ -48,6 +52,13 @@ export async function getJson<T>(url: string, init?: RequestInit): Promise<T> {
   if (!response.ok)
     throw new Error(`${url} answered ${String(response.status)}`);
   return (await response.json()) as T;
+}
+
+export async function getText(url: string): Promise<string> {
+  const response = await fetch(url);
+  if (!response.ok)
+    throw new Error(`${url} answered ${String(response.status)}`);
+  return response.text();
 }
 
 export function postJson<T>(url: string, body?: unknown): Promise<T> {

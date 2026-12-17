@@ -71,16 +71,16 @@ dashboard adds the line of tool guidance above either kind of prompt:
   - `batch_prompt(findings, base_url, site, started, dismissed, severity="high") -> str` groups
     by id, leaves out dismissed ids, and returns `""` when nothing is left.
 
-- [ ] A pytest runs the automatic checks on the eval site and formats every finding. Each prompt
+- [x] A pytest runs the automatic checks on the eval site and formats every finding. Each prompt
       has the title, the page URL, the device, browser and viewport, the evidence, the fix and
       "Done when". None has `None`, an empty field, or a line ending in `: `
-- [ ] Check types the eval site doesn't plant (HTTP errors, slow pages, missing title) are built
+- [x] Check types the eval site doesn't plant (HTTP errors, slow pages, missing title) are built
       with `checks.findings_from` and formatted in the same test
-- [ ] A finding without a viewport, as in an old report, leaves that out of "Seen on"
-- [ ] A private link such as `/live/<uuid>?k=secret` shows masked in the prompt
-- [ ] The batch lists one entry for the same problem on desktop and phone in two browsers, two
+- [x] A finding without a viewport, as in an old report, leaves that out of "Seen on"
+- [x] A private link such as `/live/<uuid>?k=secret` shows masked in the prompt
+- [x] The batch lists one entry for the same problem on desktop and phone in two browsers, two
       entries for the same check on two pages, and two for different evidence on one page
-- [ ] The batch leaves out dismissed and lower-severity findings, and is `""` when none are left
+- [x] The batch leaves out dismissed and lower-severity findings, and is `""` when none are left
 
 ## Phase 2: the AI's two optional fields
 
@@ -88,11 +88,12 @@ dashboard adds the line of tool guidance above either kind of prompt:
 "the button, field or section involved" and "how to make it happen, as short numbered steps".
 The model may leave them out.
 
-- [ ] With the stub model, a `report_issue` call with both fields gives a finding and prompt
+- [x] With the stub model, a `report_issue` call with both fields gives a finding and prompt
       with "Element:" and the model's steps; a call without them gives the generic step and no
       "Element:" line
-- [ ] Token and cost tracking in `test_agent.py` give the same totals as before
-- [ ] The system prompt doesn't change; the tool's schema grows by two short descriptions only
+- [x] Token and cost tracking in `test_agent.py` give the same totals as before
+- [x] The system prompt doesn't change; the tool's schema grows by two optional fields with
+      short descriptions only
 
 ## Phase 3: the backend
 
@@ -101,12 +102,12 @@ The model may leave them out.
 - `GET /api/runs/{site}/{run}/fix-prompt?severity=high` returns the batched prompt as
   `text/markdown; charset=utf-8`, or an empty body when there's nothing to fix.
 
-- [ ] A report written before this change, with no viewport, element or steps, loads and has a
+- [x] A report written before this change, with no viewport, element or steps, loads and has a
       `fix_prompt` on every finding
-- [ ] Findings that share an id get the same `fix_prompt`
-- [ ] The batch endpoint leaves out a finding after it's dismissed, and returns it after it's
+- [x] Findings that share an id get the same `fix_prompt`
+- [x] The batch endpoint leaves out a finding after it's dismissed, and returns it after it's
       restored
-- [ ] An unknown run gives 404; a severity other than high, medium or low gives 422
+- [x] An unknown run gives 404; a severity other than high, medium or low gives 422
 
 ## Phase 4: the dashboard
 
@@ -119,20 +120,20 @@ The model may leave them out.
   a read-only textarea with its text selected and the note "Press Ctrl+C to copy", and a Close
   button.
 
-- [ ] Vitest: copying one finding writes its `fix_prompt` and shows "Copied", which goes after
+- [x] Vitest: copying one finding writes its `fix_prompt` and shows "Copied", which goes after
       2 seconds
-- [ ] Vitest: "Copy all high fixes" fetches the batch, adds the chosen guidance line, and is
+- [x] Vitest: "Copy all high fixes" fetches the batch, adds the chosen guidance line, and is
       disabled once the only high finding is dismissed
-- [ ] Vitest: with `navigator.clipboard` missing, and with `writeText` rejecting, the textarea
+- [x] Vitest: with `navigator.clipboard` missing, and with `writeText` rejecting, the textarea
       shows the full prompt, selected
-- [ ] Checked in the browser at desktop and phone widths, in the brand's colours and fonts
+- [x] Checked in the browser at desktop and phone widths, in the brand's colours and fonts
 
 ## Phase 5: end to end and hand over
 
-- [ ] The e2e test grants clipboard-read and clipboard-write, presses "Copy fix prompt" on the
+- [x] The e2e test grants clipboard-read and clipboard-write, presses "Copy fix prompt" on the
       sample run and reads back a prompt with the finding's title and "Done when"
-- [ ] `npm run check` passes, with each command's result reported
-- [ ] `docs/STATUS.md`, `guides/reading_a_report.md` and the README describe the buttons
+- [x] `npm run check` passes, with each command's result reported
+- [x] `docs/STATUS.md`, `guides/reading_a_report.md` and the README describe the buttons
 
 ## Not changed
 

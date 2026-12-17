@@ -7,11 +7,14 @@ Built:
   including its duration, tokens and OpenRouter cost, with private links masked everywhere but
   the browser
 - `backend/`: `GET /api/health`, `GET /api/runs`, `GET /api/runs/{site}/{run}` (with the
-  findings new since the site's previous run) and each run's screenshots; `POST /api/runs` and
+  findings new since the site's previous run, and a fix prompt on each finding), the run's high
+  findings as one prompt at `.../fix-prompt`, and each run's screenshots; `POST /api/runs` and
   `GET /api/jobs/{job_id}` to start and follow a run; dismissing and restoring a finding
 - `dashboard/`: a form to test a URL in a chosen browser, the list of runs, and each run's
-  metric cards, summaries, findings (filtered by severity, with dismissing) and screenshots
-- `e2e/`: two tests of the dashboard
+  metric cards, summaries, findings (filtered by severity, with dismissing) and screenshots;
+  "Copy fix prompt" on each finding and "Copy all high fixes", for Claude Code, Cursor, Lovable
+  or Bolt
+- `e2e/`: three tests of the dashboard
 - `data/sites/`: My SnapShare and an example site
 - `data/evals/`: a test site with planted problems, scored by `uv run -m agent.evals`
 

@@ -4,6 +4,7 @@ from langchain_core.language_models.fake_chat_models import GenericFakeChatModel
 from langchain_core.messages import AIMessage
 
 from agent import main
+from agent.fix_prompt import fix_prompt
 from agent.report import Usage, render
 
 
@@ -40,6 +41,18 @@ async def test_run(session):
             },
             "3",
         ),
+        call(
+            "report_issue",
+            {
+                "severity": "low",
+                "title": "Copyright year is 2019",
+                "detail": "The footer says 2019.",
+                "fix": "Show the current year.",
+                "element": "the footer",
+                "steps": "1. Scroll to the footer.",
+            },
+            "4",
+        ),
         AIMessage(content="The home page loads but Download all is dead."),
     ]
     site = {"name": "SnapTest", "about": "A test site."}
@@ -47,11 +60,19 @@ async def test_run(session):
     summary = await main.run(
         site, "/", "Sell.", session, StubModel(messages=iter(replies)), usage=usage
     )
-    assert (usage.input_tokens, usage.output_tokens) == (300, 60)
-    assert round(usage.cost_usd, 4) == 0.003
+    assert (usage.input_tokens, usage.output_tokens) == (400, 80)
+    assert round(usage.cost_usd, 4) == 0.004
     assert summary == "The home page loads but Download all is dead."
-    issue = next(f for f in session.findings if f.source == "agent")
+    issue, year = [f for f in session.findings if f.source == "agent"]
     assert (issue.page, issue.device, issue.title) == ("/", "phone", "Download all does nothing")
+    assert (issue.viewport, issue.element, issue.steps) == ("412x839", "", "")
+    assert "1. Open http://test/ on a phone screen (412x839) in chromium." in fix_prompt(
+        [issue], "http://test"
+    )
+    assert (year.element, year.steps) == ("the footer", "1. Scroll to the footer.")
+    prompt = fix_prompt([year], "http://test")
+    assert "Element: the footer" in prompt
+    assert "1. Scroll to the footer." in prompt
     report = render(
         "SnapTest", session.findings, "http://test", datetime(2026, 1, 1), {"/": summary}, []
     )

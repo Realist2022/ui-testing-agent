@@ -127,3 +127,33 @@ def test_start_a_run_and_follow_it(reports, monkeypatch):
 def test_only_web_addresses_can_be_tested():
     assert client.post("/api/runs", json={"url": "file:///etc/passwd"}).status_code == 422
     assert client.post("/api/runs", json={"url": "http://x", "browser": "edge"}).status_code == 422
+
+
+def test_fix_prompts_on_an_old_report(reports):
+    data = client.get("/api/runs/snap/run2").json()
+    first, phone, typo = data["findings"]
+    assert first["fix_prompt"] == phone["fix_prompt"]
+    assert first["fix_prompt"].startswith("# Fix: Broken links")
+    assert "Seen on: desktop, phone in chromium" in first["fix_prompt"]
+    assert "Found by: the AI agent" in typo["fix_prompt"]
+    stored = json.loads((reports / "snap" / "run2" / "report.json").read_text())
+    assert "fix_prompt" not in stored["findings"][0]
+
+
+def test_batched_fix_prompt(reports):
+    response = client.get("/api/runs/snap/run2/fix-prompt")
+    assert response.headers["content-type"] == "text/markdown; charset=utf-8"
+    assert response.text.startswith("# Fix 1 high-severity problem on Snap")
+    assert "## 1. Fix: Broken links" in response.text
+    assert "Typo" not in response.text
+    low = client.get("/api/runs/snap/run2/fix-prompt?severity=low").text
+    assert "Typo" in low
+
+    broken = finding_id(client.get("/api/runs/snap/run2").json(), "Broken links")
+    client.post(f"/api/runs/snap/run2/findings/{broken}/dismiss")
+    assert client.get("/api/runs/snap/run2/fix-prompt").text == ""
+    client.post(f"/api/runs/snap/run2/findings/{broken}/restore")
+    assert "Broken links" in client.get("/api/runs/snap/run2/fix-prompt").text
+
+    assert client.get("/api/runs/snap/nope/fix-prompt").status_code == 404
+    assert client.get("/api/runs/snap/run2/fix-prompt?severity=urgent").status_code == 422

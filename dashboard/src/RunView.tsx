@@ -1,7 +1,10 @@
 import { type ReactNode, useEffect, useState } from "react";
+import { type Tool, TOOLS, withGuidance } from "./clipboard";
+import { CopyButton, ManualCopy } from "./Copy";
 import {
   type Finding,
   getJson,
+  getText,
   postJson,
   type Run,
   SEVERITIES,
@@ -104,6 +107,8 @@ export function RunView({ id }: Readonly<{ id: string }>) {
   const [run, setRun] = useState<Run | null>(null);
   const [severity, setSeverity] = useState<Severity | "all">("all");
   const [showDismissed, setShowDismissed] = useState(false);
+  const [tool, setTool] = useState<Tool>("universal");
+  const [manual, setManual] = useState<string | null>(null);
 
   useEffect(() => {
     void getJson<Run>(`/api/runs/${id}`).then(setRun);
@@ -124,6 +129,9 @@ export function RunView({ id }: Readonly<{ id: string }>) {
       SEVERITIES.indexOf(b.finding.severity),
   );
   const manyBrowsers = new Set(all.flatMap((g) => g.browsers)).size > 1;
+  const highLeft = all.some(
+    ({ finding }) => finding.severity === "high" && !dismissed.has(finding.id),
+  );
 
   async function toggle(finding: Finding) {
     if (!run) return;
@@ -158,6 +166,29 @@ export function RunView({ id }: Readonly<{ id: string }>) {
         <h2>What to fix</h2>
         <div className="filters">
           <label>
+            Prompt for{" "}
+            <select
+              value={tool}
+              onChange={(e) => {
+                setTool(e.target.value as Tool);
+              }}
+            >
+              {Object.entries(TOOLS).map(([value, { label }]) => (
+                <option key={value} value={value}>
+                  {label}
+                </option>
+              ))}
+            </select>
+          </label>
+          <CopyButton
+            label="Copy all high fixes"
+            disabled={!highLeft}
+            getText={async () =>
+              withGuidance(await getText(`/api/runs/${id}/fix-prompt`), tool)
+            }
+            onFallback={setManual}
+          />
+          <label>
             Show{" "}
             <select
               value={severity}
@@ -184,6 +215,14 @@ export function RunView({ id }: Readonly<{ id: string }>) {
             Show dismissed
           </label>
         </div>
+        {manual !== null && (
+          <ManualCopy
+            text={manual}
+            onClose={() => {
+              setManual(null);
+            }}
+          />
+        )}
         {groups.length === 0 && <p>Nothing to fix.</p>}
         {groups.map(({ finding, devices, browsers }) => (
           <article
@@ -208,13 +247,24 @@ export function RunView({ id }: Readonly<{ id: string }>) {
             <p>
               <strong>Fix:</strong> {finding.fix}
             </p>
-            <button
-              type="button"
-              className="quiet"
-              onClick={() => void toggle(finding)}
-            >
-              {dismissed.has(finding.id) ? "Restore" : "Dismiss false positive"}
-            </button>
+            <div className="actions">
+              <CopyButton
+                label="Copy fix prompt"
+                getText={() =>
+                  Promise.resolve(withGuidance(finding.fix_prompt, tool))
+                }
+                onFallback={setManual}
+              />
+              <button
+                type="button"
+                className="quiet"
+                onClick={() => void toggle(finding)}
+              >
+                {dismissed.has(finding.id)
+                  ? "Restore"
+                  : "Dismiss false positive"}
+              </button>
+            </div>
           </article>
         ))}
       </section>

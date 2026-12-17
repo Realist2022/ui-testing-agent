@@ -16,7 +16,8 @@ Each page gets two passes:
 
 Start a run from the command line or by pasting a URL into the dashboard, in Chromium, Firefox
 or WebKit. Each run records its duration and AI cost, marks findings that are new since the last
-run, and lets you dismiss false positives.
+run, and lets you dismiss false positives. "Copy fix prompt" turns a finding, or all the high ones,
+into a bug report to paste into Claude Code, Cursor, Lovable or Bolt.
 
 Forms never really submit: the browser blocks every request that would change data (sign-ups,
 messages, payments), unless you pass `--allow-writes`.

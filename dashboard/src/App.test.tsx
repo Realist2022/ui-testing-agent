@@ -7,6 +7,7 @@ import {
 } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 import { App } from "./App";
+import { COPIED_MS, TOOLS } from "./clipboard";
 import { POLL_MS } from "./NewRun";
 import type { Run, RunSummary } from "./types";
 
@@ -44,6 +45,7 @@ const run: Run = {
         "- `http://snap.test/terms (HTTP 404)`\n- `http://snap.test/privacy (HTTP 404)`",
       fix: "Point these links at pages that exist.",
       source: "check",
+      fix_prompt: "# Fix: Broken links",
     },
     {
       id: "broken",
@@ -56,6 +58,7 @@ const run: Run = {
         "- `http://snap.test/terms (HTTP 404)`\n- `http://snap.test/privacy (HTTP 404)`",
       fix: "Point these links at pages that exist.",
       source: "check",
+      fix_prompt: "# Fix: Broken links",
     },
     {
       id: "typo",
@@ -66,6 +69,7 @@ const run: Run = {
       detail: "It says recieve.",
       fix: "Spell it receive.",
       source: "agent",
+      fix_prompt: "# Fix: Typo in the hero",
     },
   ],
   screenshots: ["home-desktop.png"],
@@ -88,19 +92,31 @@ const firstRun: Run = {
 function stubApi(answers: Record<string, unknown>) {
   const fetch = vi.fn((url: string, init?: RequestInit) => {
     const key = init?.method === "POST" ? `POST ${url}` : url;
+    const answer = answers[key];
+    if (answer === undefined)
+      return Promise.resolve(new Response("{}", { status: 404 }));
     return Promise.resolve(
-      key in answers
-        ? new Response(JSON.stringify(answers[key]))
-        : new Response("{}", { status: 404 }),
+      new Response(
+        typeof answer === "string" ? answer : JSON.stringify(answer),
+      ),
     );
   });
   vi.stubGlobal("fetch", fetch);
   return fetch;
 }
 
+function stubClipboard(writeText: Clipboard["writeText"] | undefined) {
+  Object.defineProperty(navigator, "clipboard", {
+    value: writeText ? { writeText } : undefined,
+    configurable: true,
+  });
+}
+
 afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();
+  vi.useRealTimers();
+  stubClipboard(undefined);
 });
 
 it("shows the newest run's findings, merged across devices", async () => {
@@ -263,3 +279,93 @@ it("says when the backend is down", async () => {
   render(<App />);
   expect(await screen.findByText(/The backend isn't running/)).toBeDefined();
 });
+
+async function findingCard(title: string) {
+  const card = (await screen.findByText(title)).closest("article");
+  if (!card) throw new Error(`no finding ${title}`);
+  return card;
+}
+
+it("copies one finding's fix prompt and says so for 2 seconds", async () => {
+  vi.useFakeTimers({ shouldAdvanceTime: true });
+  const writeText = vi.fn(() => Promise.resolve());
+  stubClipboard(writeText);
+  stubApi({ "/api/runs": runs, "/api/runs/snap/run2": run });
+  render(<App />);
+  const typo = await findingCard("Typo in the hero");
+  fireEvent.click(within(typo).getByText("Copy fix prompt"));
+  expect(await within(typo).findByText("Copied")).toBeDefined();
+  expect(writeText).toHaveBeenCalledWith("# Fix: Typo in the hero");
+  await vi.advanceTimersByTimeAsync(COPIED_MS);
+  await vi.waitFor(() => {
+    expect(within(typo).getByText("Copy fix prompt")).toBeDefined();
+  });
+});
+
+it("copies all high fixes with the chosen tool's guidance", async () => {
+  const writeText = vi.fn(() => Promise.resolve());
+  stubClipboard(writeText);
+  stubApi({
+    "/api/runs": runs,
+    "/api/runs/snap/run2": run,
+    "/api/runs/snap/run2/fix-prompt": "# Fix 1 high-severity problem on Snap",
+    "POST /api/runs/snap/run2/findings/broken/dismiss": ["broken"],
+  });
+  render(<App />);
+  await screen.findByText("Typo in the hero");
+  fireEvent.change(screen.getByLabelText("Prompt for"), {
+    target: { value: "code" },
+  });
+  fireEvent.click(screen.getByText("Copy all high fixes"));
+  expect(await screen.findByText("Copied")).toBeDefined();
+  expect(writeText).toHaveBeenCalledWith(
+    `${TOOLS.code.guidance}\n\n# Fix 1 high-severity problem on Snap`,
+  );
+
+  fireEvent.change(screen.getByLabelText("Prompt for"), {
+    target: { value: "builder" },
+  });
+  const typo = await findingCard("Typo in the hero");
+  fireEvent.click(within(typo).getByText("Copy fix prompt"));
+  await vi.waitFor(() => {
+    expect(writeText).toHaveBeenLastCalledWith(
+      `${TOOLS.builder.guidance}\n\n# Fix: Typo in the hero`,
+    );
+  });
+
+  const broken = await findingCard("Broken links");
+  fireEvent.click(within(broken).getByText("Dismiss false positive"));
+  const filters = screen.getByLabelText("Prompt for").closest("div");
+  if (!filters) throw new Error("no filters");
+  await vi.waitFor(() => {
+    const all = within(filters).getByRole("button");
+    expect(all.hasAttribute("disabled")).toBe(true);
+  });
+});
+
+it.each([
+  ["has no clipboard", undefined],
+  ["refuses", vi.fn(() => Promise.reject(new Error("denied")))],
+])(
+  "shows the prompt to copy by hand when the browser %s",
+  async (_, writeText) => {
+    stubClipboard(writeText);
+    stubApi({ "/api/runs": runs, "/api/runs/snap/run2": run });
+    render(<App />);
+    const typo = await findingCard("Typo in the hero");
+    fireEvent.click(within(typo).getByText("Copy fix prompt"));
+    const dialog = await screen.findByRole("dialog", {
+      name: "Copy the prompt",
+    });
+    const area = within(dialog).getByRole("textbox");
+    if (!(area instanceof HTMLTextAreaElement)) throw new Error("no textarea");
+    expect(area.value).toBe("# Fix: Typo in the hero");
+    expect([area.selectionStart, area.selectionEnd]).toEqual([
+      0,
+      area.value.length,
+    ]);
+    expect(within(typo).queryByText("Copied")).toBeNull();
+    fireEvent.click(within(dialog).getByText("Close"));
+    expect(screen.queryByRole("dialog")).toBeNull();
+  },
+);

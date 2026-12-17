@@ -31,6 +31,14 @@ On the dashboard, "Dismiss false positive" hides a finding that isn't a real pro
 it in the run's `report.json`. The "Dismissed as false positives" card counts them for the
 automatic checks and the AI apart, which shows which side needs work. "Restore" undoes it.
 
+## Fixing with an AI coding tool
+
+"Copy fix prompt" on a finding copies a bug report to paste into Claude Code, Cursor, Lovable or
+Bolt: the page, the screen and browser it showed on, the evidence, steps to reproduce, the
+suggested fix, and how to tell it's done. "Copy all high fixes" copies every high finding you
+haven't dismissed as one prompt. "Prompt for" adds a line of advice for the tool you use. Private
+links stay masked in the prompt.
+
 ## Running locally
 
 If you test `npm run dev` of your site with its backend stopped, the page's calls to the backend

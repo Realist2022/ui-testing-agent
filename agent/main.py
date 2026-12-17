@@ -2,7 +2,7 @@
 
 import os
 from pathlib import Path
-from typing import Literal
+from typing import Annotated, Literal
 
 from dotenv import load_dotenv
 from langchain.agents import create_agent
@@ -72,7 +72,12 @@ def tools(session: Session) -> list:
 
     @tool
     async def report_issue(
-        severity: Literal["high", "medium", "low"], title: str, detail: str, fix: str
+        severity: Literal["high", "medium", "low"],
+        title: str,
+        detail: str,
+        fix: str,
+        element: Annotated[str, "Optional: the button, field or section involved"] = "",
+        steps: Annotated[str, "Optional: how to make it happen, as short numbered steps"] = "",
     ) -> str:
         """Record a problem on the current page: a short title, what you saw, and what to change."""
         session.findings.append(
@@ -85,6 +90,9 @@ def tools(session: Session) -> list:
                 fix,
                 source="agent",
                 browser=session.engine,
+                viewport=session.viewport,
+                element=element,
+                steps=steps,
             )
         )
         return "Recorded."

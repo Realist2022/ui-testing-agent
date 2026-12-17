@@ -11,9 +11,10 @@ from typing import Annotated, Any, Literal
 
 from fastapi import FastAPI, HTTPException
 from fastapi import Path as PathParam
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, PlainTextResponse
 from pydantic import BaseModel, Field
 
+from agent.fix_prompt import batch_prompt, fix_prompt, grouped
 from agent.report import Finding
 
 ROOT = Path(__file__).parent.parent
@@ -76,6 +77,14 @@ def _read(site: str, run: str) -> dict[str, Any]:
     return data
 
 
+def _findings(data: dict[str, Any]) -> list[tuple[str, Finding]]:
+    """A run's findings with their saved ids. Reports from before a field existed load with
+    its default."""
+    return [
+        (f["id"], Finding(**{k: v for k, v in f.items() if k != "id"})) for f in data["findings"]
+    ]
+
+
 @app.get("/api/health", operation_id="health")
 def health() -> dict[str, str]:
     """Check that the backend is running."""
@@ -136,7 +145,32 @@ def get_run(site: Name, run: Name) -> dict[str, Any]:
     if earlier:
         before = {f["id"] for f in _read(site, earlier[-1])["findings"]}
         data["new_finding_ids"] = sorted({f["id"] for f in data["findings"]} - before)
+    prompts = {id: fix_prompt(group, data["url"]) for id, group in grouped(_findings(data)).items()}
+    for f in data["findings"]:
+        f["fix_prompt"] = prompts[f["id"]]
     return data
+
+
+@app.get(
+    "/api/runs/{site}/{run}/fix-prompt",
+    operation_id="get_fix_prompt",
+    response_class=PlainTextResponse,
+)
+def get_fix_prompt(
+    site: Name, run: Name, severity: Literal["high", "medium", "low"] = "high"
+) -> PlainTextResponse:
+    """Get every problem of one severity in a run that hasn't been dismissed, as one prompt for
+    an AI coding tool. Empty when there are none."""
+    data = _read(site, run)
+    text = batch_prompt(
+        _findings(data),
+        data["url"],
+        data["site"],
+        data["started"],
+        data["dismissed_finding_ids"],
+        severity,
+    )
+    return PlainTextResponse(text, media_type="text/markdown; charset=utf-8")
 
 
 def _set_dismissed(site: str, run: str, finding_id: str, dismissed: bool) -> list[str]:

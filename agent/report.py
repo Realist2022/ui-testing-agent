@@ -19,9 +19,12 @@ class Finding:
     fix: str
     source: str = "check"
     browser: str = "chromium"
+    viewport: str = ""
+    element: str = ""
+    steps: str = ""
 
     def __post_init__(self):
-        for field in ("page", "title", "detail", "fix"):
+        for field in ("page", "title", "detail", "fix", "element", "steps"):
             object.__setattr__(self, field, sanitize_url(getattr(self, field)))
 
     @property

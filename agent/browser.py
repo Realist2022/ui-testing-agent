@@ -3,7 +3,8 @@
 import os
 import re
 import time
-from dataclasses import replace
+from collections import Counter
+from dataclasses import dataclass, replace
 from pathlib import Path
 from urllib.parse import urljoin, urlparse
 
@@ -36,6 +37,7 @@ PROFILES = {
 SAFE_METHODS = {"GET", "HEAD", "OPTIONS"}
 TEXT_LIMIT = 4000
 CONTROL_LIMIT = 60
+SHOWN_LINES = 8
 
 SNAPSHOT_JS = """
 (limit) => {
@@ -59,6 +61,94 @@ SNAPSHOT_JS = """
   return { title: document.title, text: document.body.innerText, headings, controls };
 }
 """
+
+# Lists the page's buttons and links with their boxes as percentages of the page, or returns the
+# one that matches a target. Both use the same names, so a picked button is found again in any
+# browser without a CSS path. Decoration that can't be clicked is left out.
+BUTTONS_JS = """
+(target) => {
+  const usable = (el) => {
+    const r = el.getBoundingClientRect();
+    const s = getComputedStyle(el);
+    return r.width > 1 && r.height > 1 && r.right > 0 && r.bottom + scrollY > 0 &&
+      s.visibility !== "hidden" && s.opacity !== "0" && s.pointerEvents !== "none" &&
+      !el.closest("[inert], [aria-hidden=true]");
+  };
+  const name = (el) =>
+    (el.getAttribute("aria-label") || el.innerText || el.getAttribute("title") || el.value ||
+     el.querySelector("img[alt]")?.alt || el.querySelector("svg title")?.textContent || "")
+      .trim().replace(/\\s+/g, " ").slice(0, 80);
+  const page = document.documentElement;
+  const width = page.scrollWidth, height = page.scrollHeight;
+  const seen = {};
+  const buttons = [];
+  for (const el of document.querySelectorAll(
+    "a[href], button, [role=button], [role=tab], [role=menuitem], summary, " +
+    "input[type=submit], input[type=button]"
+  )) {
+    if (!usable(el)) continue;
+    const found = { kind: el.tagName === "A" ? "link" : "button", name: name(el) };
+    const key = found.kind + ":" + found.name;
+    found.nth = seen[key] = (seen[key] ?? -1) + 1;
+    if (target) {
+      if (["kind", "name", "nth"].every((k) => target[k] === found[k])) return el;
+      continue;
+    }
+    const r = el.getBoundingClientRect();
+    buttons.push({
+      ...found,
+      x: ((r.x + scrollX) / width) * 100, y: ((r.y + scrollY) / height) * 100,
+      w: (r.width / width) * 100, h: (r.height / height) * 100,
+    });
+  }
+  return target ? null : { width, height, buttons };
+}
+"""
+
+# Scrolls to the bottom and back, so images that load on scroll are in the picture.
+SCROLL_JS = """
+async () => {
+  for (let i = 0; i < 20 && scrollY + innerHeight < document.body.scrollHeight - 1; i++) {
+    scrollBy({ top: innerHeight, behavior: "instant" });
+    await new Promise((done) => setTimeout(done, 100));
+  }
+  scrollTo({ top: 0, behavior: "instant" });
+}
+"""
+
+STATE_JS = """
+() => ({
+  url: location.href, title: document.title, y: Math.round(scrollY),
+  heading: document.querySelector("h1")?.innerText.trim().replace(/\\s+/g, " ") || "",
+  lines: document.body.innerText.split("\\n").map((l) => l.trim()).filter(Boolean),
+  html: document.body.innerHTML,
+})
+"""
+
+
+@dataclass
+class Outcome:
+    """What a click did, in words, and whether the test blocked a change to the site's data."""
+
+    happened: str
+    blocked: bool
+
+
+def describe_change(before: dict, after: dict) -> list[str]:
+    """What changed on the page between two states, in plain sentences."""
+    if after["url"].rstrip("#") != before["url"].rstrip("#"):
+        heading = f' with the heading "{after["heading"][:80]}"' if after["heading"] else ""
+        return [f"It went to {after['url']}{heading}."]
+    out = []
+    new = list((Counter(after["lines"]) - Counter(before["lines"])).elements())
+    if new:
+        shown = ", ".join(f'"{line[:80]}"' for line in new[:SHOWN_LINES])
+        out.append(f"New text appeared: {shown}.")
+    elif after["html"] != before["html"]:
+        out.append("Something on the page changed, but no new text appeared.")
+    if abs(after["y"] - before["y"]) > 50:
+        out.append("The page scrolled.")
+    return out
 
 
 def profile(playwright: Playwright, engine: str, device: str) -> dict:
@@ -159,9 +249,9 @@ class Session:
     def same_site(self, url: str) -> bool:
         return urlparse(url).netloc == urlparse(self.base_url).netloc
 
-    async def open(self, path: str, device: str) -> str:
-        """Open a page, run the automatic checks on it and return a snapshot. The path may be
-        the masked form of a private link opened before, as the model only sees that."""
+    async def load(self, path: str, device: str) -> float:
+        """Open a page and return how many seconds it took. The path may be the masked form of
+        a private link opened before, as the model only sees that."""
         raw = self.raw_paths.get(path, path)
         self.path = sanitize_url(raw)
         self.raw_paths[self.path] = raw
@@ -174,6 +264,11 @@ class Session:
         self.status = response.status if response else 0
         size = page.viewport_size
         self.viewport = f"{size['width']}x{size['height']}" if size else ""
+        return seconds
+
+    async def open(self, path: str, device: str) -> str:
+        """Open a page, run the automatic checks on it and return a snapshot."""
+        seconds = await self.load(path, device)
         for finding in await checks.run(self, seconds):
             finding = replace(finding, browser=self.engine, viewport=self.viewport)
             if finding not in self.findings:
@@ -198,6 +293,63 @@ class Session:
             return f"Could not click {name!r}: {str(e).splitlines()[0]}"
         await page.wait_for_timeout(1500)
         return await self.snapshot()
+
+    async def page_map(self, picture: Path) -> dict:
+        """Save a picture of the whole page and return where its buttons and links are."""
+        assert self.page
+        await self.page.evaluate(SCROLL_JS)
+        await self.page.wait_for_timeout(500)
+        found = await self.page.evaluate(BUTTONS_JS, None)
+        await self.page.screenshot(path=picture, full_page=True, type="jpeg", quality=75)
+        return found
+
+    async def click_control(self, kind: str, name: str, nth: int) -> Outcome | None:
+        """Click exactly one button or link from the page map, and say what happened. None if
+        it isn't there or can't be clicked."""
+        assert self.page and self.context
+        page = self.page
+        target = {"kind": kind, "name": name, "nth": nth}
+        element = (await page.evaluate_handle(BUTTONS_JS, target)).as_element()
+        if element is None:
+            return None
+        tabs: list[Page] = []
+        blocked: list[str] = []
+        downloads: list[str] = []
+
+        def on_tab(tab: Page) -> None:
+            tabs.append(tab)
+
+        def on_request(request: Request) -> None:
+            # Analytics pings aren't what the visitor asked the button to do.
+            if request.method not in SAFE_METHODS and request.resource_type != "ping":
+                blocked.append(f"{request.method} {request.url}")
+
+        self.context.on("page", on_tab)
+        page.on("request", on_request)
+        page.on("download", lambda d: downloads.append(d.suggested_filename))
+        try:
+            await element.scroll_into_view_if_needed(timeout=5000)
+            before = await page.evaluate(STATE_JS)
+            await element.click(timeout=5000)
+            await page.wait_for_timeout(1500)
+            await page.wait_for_load_state("load")
+            after = await page.evaluate(STATE_JS)
+        except PlaywrightError:
+            return None
+        finally:
+            page.remove_listener("request", on_request)
+            self.context.remove_listener("page", on_tab)
+        happened = describe_change(before, after)
+        for tab in tabs:
+            happened.append(f"It opened a new tab at {tab.url}.")
+            await tab.close()
+        happened += [f"It started a download of {name}." for name in downloads]
+        if blocked and not self.allow_writes:
+            happened.append(f"The test blocked it from sending data: {blocked[0]}.")
+        return Outcome(
+            " ".join(happened) or "Nothing. The page didn't move, open anything or change.",
+            bool(blocked) and not self.allow_writes,
+        )
 
     async def fill(self, field: str, value: str) -> str:
         """Type into the field with this label or placeholder."""

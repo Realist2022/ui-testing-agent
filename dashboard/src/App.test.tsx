@@ -219,6 +219,7 @@ it("tests a new URL and opens its run", async () => {
         url: "http://localhost:3000",
         browser: "firefox",
         checks_only: true,
+        labels: [],
       }),
     }),
   );

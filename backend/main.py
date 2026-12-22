@@ -2,6 +2,7 @@
 
 import json
 import os
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -15,10 +16,13 @@ from fastapi.responses import FileResponse, PlainTextResponse
 from pydantic import BaseModel, Field
 
 from agent.fix_prompt import batch_prompt, fix_prompt, grouped
-from agent.report import Finding
+from agent.report import LABELS, MAX_LABELS, Finding, Label
 
 ROOT = Path(__file__).parent.parent
 REPORTS = Path(os.getenv("REPORTS_DIR", ROOT / "reports"))
+PAGE_MAPS = Path(tempfile.gettempdir()) / "ui-testing-agent-page-maps"
+KEPT_PAGE_MAPS = 5
+CAPTURE_SECONDS = 120
 Name = Annotated[str, PathParam(pattern=r"^[\w.-]+$")]
 
 app = FastAPI(title="UI testing agent")
@@ -55,10 +59,18 @@ class Job:
 jobs: dict[str, Job] = {}
 
 
+Url = Annotated[str, Field(pattern=r"^https?://[^\s/]+")]
+
+
+class NewPageMap(BaseModel):
+    url: Url
+
+
 class NewRun(BaseModel):
-    url: str = Field(pattern=r"^https?://[^\s/]+")
+    url: Url
     browser: Literal["chromium", "firefox", "webkit", "all"] = "chromium"
     checks_only: bool = False
+    labels: list[Label] = Field(default=[], max_length=MAX_LABELS)
 
 
 def _path(site: str, run: str) -> Path:
@@ -74,6 +86,7 @@ def _read(site: str, run: str) -> dict[str, Any]:
         if "id" not in f:
             f["id"] = Finding(**f).id
     data.setdefault("dismissed_finding_ids", [])
+    data.setdefault("labels", [])
     return data
 
 
@@ -121,9 +134,46 @@ def start_run(new: NewRun) -> dict[str, str]:
     args = [new.url, "--browser", new.browser]
     if new.checks_only:
         args.append("--checks-only")
+    if new.labels:
+        args += ["--labels", LABELS.dump_json(new.labels, ensure_ascii=True).decode()]
     job_id = uuid.uuid4().hex[:12]
     jobs[job_id] = Job(args)
     return {"job_id": job_id}
+
+
+@app.post("/api/page-maps", operation_id="create_page_map")
+def create_page_map(new: NewPageMap) -> dict[str, Any]:
+    """Picture a page on desktop and phone and list its buttons, to label them for a run. The
+    pictures are temporary: only the last few are kept."""
+    map_id = uuid.uuid4().hex[:12]
+    folder = PAGE_MAPS / map_id
+    folder.mkdir(parents=True)
+    # A separate process, as Playwright can't start a browser from uvicorn's loop on Windows.
+    try:
+        done = subprocess.run(
+            [sys.executable, "-m", "agent.labels", new.url, str(folder)],
+            cwd=ROOT,
+            capture_output=True,
+            text=True,
+            errors="replace",
+            timeout=CAPTURE_SECONDS,
+        )
+    except subprocess.TimeoutExpired as e:
+        raise HTTPException(504, "The page took too long to open.") from e
+    if done.returncode:
+        raise HTTPException(502, "\n".join(done.stderr.strip().splitlines()[-5:]))
+    for old in sorted(PAGE_MAPS.iterdir(), key=lambda p: p.stat().st_mtime)[:-KEPT_PAGE_MAPS]:
+        shutil.rmtree(old)
+    return {"id": map_id, "devices": json.loads((folder / "page_map.json").read_text())}
+
+
+@app.get("/api/page-maps/{map_id}/{device}", operation_id="get_page_picture")
+def get_page_picture(map_id: Name, device: Literal["desktop", "phone"]) -> FileResponse:
+    """Get the picture of a page that was captured to label its buttons."""
+    path = PAGE_MAPS / map_id / f"{device}.jpg"
+    if not path.is_file():
+        raise HTTPException(404, "No such picture")
+    return FileResponse(path)
 
 
 @app.get("/api/jobs/{job_id}", operation_id="get_job")

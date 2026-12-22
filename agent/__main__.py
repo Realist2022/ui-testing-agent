@@ -11,13 +11,15 @@ from datetime import datetime
 from pathlib import Path
 from urllib.parse import urlparse
 
+from langgraph.errors import GraphRecursionError
 from playwright.async_api import Error as PlaywrightError
 from playwright.async_api import async_playwright
 
+from agent import labels as labelled
 from agent import main
 from agent.browser import DEVICES, ENGINES, Session
 from agent.privacy import sanitize_url
-from agent.report import Finding, Usage, render
+from agent.report import LABELS, Finding, Label, Usage, render
 
 ROOT = Path(__file__).parent.parent
 SITES = ROOT / "data" / "sites"
@@ -79,9 +81,10 @@ async def test_site(
     use_agent: bool,
     allow_writes: bool,
     browsers: tuple[str, ...] = ("chromium",),
+    labels: list[Label] | None = None,
 ) -> Path:
-    """Test the site in each browser. The AI pass runs in the first browser only, to keep the
-    cost down. A browser that fails is noted in the report and the others carry on."""
+    """Test the site in each browser. The AI pass and the labelled buttons run in the first
+    browser only, to keep the cost down. A browser that fails is noted in the report and the others carry on."""
     started = datetime.now()
     clock = time.monotonic()
     slug = re.sub(r"[^a-z0-9]+", "-", site["name"].lower()).strip("-")
@@ -92,6 +95,7 @@ async def test_site(
     findings: list[Finding] = []
     errors: list[str] = []
     usage = Usage()
+    label_results: list[dict[str, str]] = []
     async with async_playwright() as playwright:
         for engine in browsers:
             session = Session(playwright, base_url, out_dir, allow_writes, engine)
@@ -113,6 +117,15 @@ async def test_site(
                             )
                     except PlaywrightError as e:
                         errors.append(sanitize_url(f"{shown} in {engine}: {first_line(e)}"))
+                    except GraphRecursionError:
+                        errors.append(f"{shown} in {engine}: the AI ran out of steps")
+                for label in (labels or []) if engine == browsers[0] else []:
+                    print(f"Testing a labelled {label.kind} in {engine}")
+                    llm = main.model() if use_agent else None
+                    try:
+                        label_results.append(await labelled.check(label, session, llm, usage))
+                    except PlaywrightError as e:
+                        errors.append(sanitize_url(f'"{label.name}" in {engine}: {first_line(e)}'))
             finally:
                 await session.close()
             findings += session.findings
@@ -120,18 +133,29 @@ async def test_site(
     report = out_dir / "report.md"
     report.write_text(
         render(
-            site["name"], findings, base_url, started, summaries, skipped, errors, seconds, usage
-        )
+            site["name"],
+            findings,
+            sanitize_url(base_url),
+            started,
+            summaries,
+            skipped,
+            errors,
+            seconds,
+            usage,
+            label_results,
+        ),
+        encoding="utf-8",
     )
     run = {
         "site": site["name"],
-        "url": base_url,
+        "url": sanitize_url(base_url),
         "started": started.isoformat(timespec="seconds"),
         "browsers": list(browsers),
         "duration_seconds": seconds,
         "tokens": {"input": usage.input_tokens, "output": usage.output_tokens},
         "estimated_cost_usd": round(usage.cost_usd, 6),
         "summaries": summaries,
+        "labels": label_results,
         "skipped": skipped,
         "errors": errors,
         "findings": [{"id": f.id, **asdict(f)} for f in findings],
@@ -152,12 +176,19 @@ def cli() -> None:
     parser.add_argument("--browser", choices=[*ENGINES, "all"], default="chromium")
     parser.add_argument("--checks-only", action="store_true", help="skip the AI agent")
     parser.add_argument("--allow-writes", action="store_true", help="let forms really submit")
+    parser.add_argument(
+        "--labels",
+        type=LABELS.validate_json,
+        help="buttons on the home page and what each should do, as JSON from the dashboard",
+    )
     args = parser.parse_args()
     site = load_site(args.site)
     url = args.url or site["url"]
     browsers = ENGINES if args.browser == "all" else (args.browser,)
     report = asyncio.run(
-        test_site(site, url, args.page, not args.checks_only, args.allow_writes, browsers)
+        test_site(
+            site, url, args.page, not args.checks_only, args.allow_writes, browsers, args.labels
+        )
     )
     print(f"Report: {report}")
 

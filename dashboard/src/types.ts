@@ -24,11 +24,53 @@ export interface Finding {
   fix_prompt: string;
 }
 
+export type Device = "phone" | "desktop";
+
+/** A button or link on a page, with its box as percentages of the page. */
+export interface PageButton {
+  kind: "button" | "link";
+  name: string;
+  nth: number;
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+}
+
+export interface PageMap {
+  id: string;
+  devices: Record<
+    Device,
+    { width: number; height: number; buttons: PageButton[] }
+  >;
+}
+
+/** A button the user picked, and what they expect it to do. */
+export interface Label {
+  device: Device;
+  kind: PageButton["kind"];
+  name: string;
+  nth: number;
+  expected: string;
+}
+
+export interface LabelResult {
+  device: Device;
+  kind: PageButton["kind"];
+  name: string;
+  expected: string;
+  status: "pass" | "issue" | "blocked" | "unsure";
+  happened: string;
+  note: string;
+  finding_id: string;
+}
+
 export interface Run {
   site: string;
   url: string;
   started: string;
   summaries: Record<string, string>;
+  labels?: LabelResult[];
   skipped: string[];
   errors?: string[];
   findings: Finding[];

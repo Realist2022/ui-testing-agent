@@ -310,3 +310,111 @@ button.quiet:disabled {
   border-radius: 8px;
   padding: 8px;
 }
+
+.badge.status-pass {
+  background: var(--primary);
+}
+
+.badge.status-issue {
+  background: var(--high);
+}
+
+.badge.status-blocked,
+.badge.status-unsure {
+  background: var(--medium);
+  color: var(--ink);
+}
+
+.picker {
+  flex-basis: 100%;
+  min-width: 0;
+}
+
+.picker summary {
+  cursor: pointer;
+  font-weight: 600;
+  color: var(--primary);
+}
+
+.picker .pills {
+  margin: 16px 0 12px;
+}
+
+.picture-scroll {
+  max-height: 70vh;
+  overflow: auto;
+  padding-top: 16px;
+  border-radius: 8px;
+  background: var(--page);
+}
+
+.picture {
+  position: relative;
+  margin: 0 auto;
+}
+
+.picture.phone {
+  max-width: 412px;
+}
+
+.picture.desktop {
+  min-width: 900px;
+}
+
+.picture img {
+  display: block;
+  width: 100%;
+}
+
+.box {
+  position: absolute;
+  padding: 0;
+  border: 0;
+  border-radius: 4px;
+  outline: 2px solid var(--primary);
+  background: rgb(61 90 241 / 12%);
+  cursor: pointer;
+}
+
+.box:hover,
+.box[aria-pressed="true"] {
+  background: rgb(61 90 241 / 40%);
+}
+
+.box:focus-visible {
+  outline: 4px solid var(--ink);
+}
+
+.box span {
+  position: absolute;
+  top: -15px;
+  left: -2px;
+  padding: 0 4px;
+  border-radius: 3px;
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 15px;
+  color: #fff;
+  background: var(--primary);
+}
+
+.expected label {
+  font-weight: 600;
+}
+
+.expected textarea {
+  display: block;
+  box-sizing: border-box;
+  width: 100%;
+  margin: 6px 0 10px;
+  padding: 8px 10px;
+  font: inherit;
+  font-weight: 400;
+  border: 1px solid #d5d8e0;
+  border-radius: 8px;
+}
+
+.picked li {
+  margin-bottom: 6px;
+  overflow-wrap: anywhere;
+}

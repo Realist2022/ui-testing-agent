@@ -122,7 +122,7 @@ async def run(
     """Test one page of a site and return the agent's summary. Its issues go in session.findings,
     and what the model used is added to usage."""
     prompt = SYSTEM_PROMPT.format(
-        name=site["name"], about=site["about"], checklist=CHECKLIST.read_text()
+        name=site["name"], about=site["about"], checklist=CHECKLIST.read_text(encoding="utf-8")
     )
     agent = create_agent(llm or model(), tools=tools(session), system_prompt=prompt)
     result = await agent.ainvoke(

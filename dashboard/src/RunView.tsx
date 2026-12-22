@@ -1,6 +1,7 @@
 import { type ReactNode, useEffect, useState } from "react";
 import { type Tool, TOOLS, withGuidance } from "./clipboard";
 import { CopyButton, ManualCopy } from "./Copy";
+import { LabelResults } from "./LabelResults";
 import {
   type Finding,
   getJson,
@@ -162,6 +163,8 @@ export function RunView({ id }: Readonly<{ id: string }>) {
         ))}
       </section>
 
+      <LabelResults results={run.labels ?? []} />
+
       <section className="panel">
         <h2>What to fix</h2>
         <div className="filters">
@@ -227,6 +230,7 @@ export function RunView({ id }: Readonly<{ id: string }>) {
         {groups.map(({ finding, devices, browsers }) => (
           <article
             key={finding.id}
+            id={`finding-${finding.id}`}
             className={
               dismissed.has(finding.id) ? "finding dismissed" : "finding"
             }

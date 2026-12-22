@@ -40,3 +40,22 @@ test("a finding's fix prompt can be copied", async ({ page, context }) => {
   expect(copied).toContain("# Fix: Broken links");
   expect(copied).toContain("## Done when");
 });
+
+test("buttons can be picked on a picture of the page", async ({ page }) => {
+  test.setTimeout(90_000);
+  await page.goto("/");
+  await page.getByText("Pick buttons to check (optional)").click();
+  // The page to picture is the dashboard itself, which needs no network.
+  await page.getByLabel("Site to test").fill("http://localhost:5173");
+  await page.getByRole("button", { name: "Take a picture" }).click();
+  const box = page.getByRole("button", { name: /^\d+: Test, button$/ });
+  await expect(box).toBeVisible({ timeout: 60_000 });
+  await box.click();
+  await page
+    .getByLabel('What should "Test" do?')
+    .fill("Start testing the site");
+  await page.getByRole("button", { name: "Add", exact: true }).click();
+  await expect(
+    page.getByRole("list", { name: "Buttons to check" }),
+  ).toContainText("Test on phone: Start testing the site");
+});

@@ -93,3 +93,11 @@ async def test_one_browser_failing_keeps_the_others(site_url, tmp_path, monkeypa
     assert run["dismissed_finding_ids"] == []
     assert run["duration_seconds"] > 0
     assert all(len(f["id"]) == 12 for f in run["findings"])
+
+
+async def test_a_private_site_address_is_masked_in_the_report(site_url, tmp_path, monkeypatch):
+    monkeypatch.setenv("REPORTS_DIR", str(tmp_path))
+    link = f"{site_url}/pricing.html?k=secretkey123"
+    report = await cli.test_site(cli.load_site(link), link, None, False, False)
+    assert "secretkey123" not in report.read_text(encoding="utf-8")
+    assert "secretkey123" not in (report.parent / "report.json").read_text()

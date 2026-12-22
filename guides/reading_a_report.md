@@ -25,6 +25,21 @@ appeared in. If a browser fails to start or a page times out in it, the report s
 "Not tested" and the other browsers' results are kept. The AI pass runs in the first browser
 only, to keep the cost down.
 
+## Your buttons
+
+Before a run, "Pick buttons to check" on the dashboard takes a picture of the page at the address
+you typed. Click up to 5 numbered buttons or links and say what each should do. The run opens the
+page afresh for each one, clicks it, and the AI compares what happened with what you wrote:
+
+- **Works**: it did what you expect.
+- **Issue**: it didn't. It's also listed as a high finding, with a fix prompt.
+- **Blocked for safety**: it tried to change data, such as sending a message, which the test
+  stops, so it couldn't be fully tested.
+- **Not sure**: it couldn't be found or clicked, the AI couldn't tell, or the AI was off. What
+  happened is still shown.
+
+The buttons are tested in the first browser only.
+
 ## False positives
 
 On the dashboard, "Dismiss false positive" hides a finding that isn't a real problem and records

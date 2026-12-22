@@ -12,6 +12,9 @@ from playwright.async_api import (
     Browser,
     BrowserContext,
     ConsoleMessage,
+    Dialog,
+    Download,
+    FileChooser,
     Page,
     Playwright,
     Request,
@@ -38,6 +41,7 @@ SAFE_METHODS = {"GET", "HEAD", "OPTIONS"}
 TEXT_LIMIT = 4000
 CONTROL_LIMIT = 60
 SHOWN_LINES = 8
+QUIET_CHANGE = "Something on the page changed, but no new text appeared."
 
 SNAPSHOT_JS = """
 (limit) => {
@@ -78,6 +82,13 @@ BUTTONS_JS = """
     (el.getAttribute("aria-label") || el.innerText || el.getAttribute("title") || el.value ||
      el.querySelector("img[alt]")?.alt || el.querySelector("svg title")?.textContent || "")
       .trim().replace(/\\s+/g, " ").slice(0, 80);
+  // A link to another address is left to the broken links check. A button that's off, or already
+  // chosen such as the current slide or tab, is right to do nothing.
+  const worthClicking = (el) =>
+    !el.disabled &&
+    !el.matches("[aria-disabled=true], [aria-pressed=true], [aria-selected=true]") &&
+    !(el.getAttribute("aria-current") || "false").match(/^(?!false)/) &&
+    (el.tagName !== "A" || /^(#|javascript:|$)/.test(el.getAttribute("href").trim()));
   const page = document.documentElement;
   const width = page.scrollWidth, height = page.scrollHeight;
   const seen = {};
@@ -96,7 +107,7 @@ BUTTONS_JS = """
     }
     const r = el.getBoundingClientRect();
     buttons.push({
-      ...found,
+      ...found, html: el.outerHTML.replace(/\\s+/g, " ").slice(0, 500), clickable: worthClicking(el),
       x: ((r.x + scrollX) / width) * 100, y: ((r.y + scrollY) / height) * 100,
       w: (r.width / width) * 100, h: (r.height / height) * 100,
     });
@@ -121,17 +132,26 @@ STATE_JS = """
   url: location.href, title: document.title, y: Math.round(scrollY),
   heading: document.querySelector("h1")?.innerText.trim().replace(/\\s+/g, " ") || "",
   lines: document.body.innerText.split("\\n").map((l) => l.trim()).filter(Boolean),
-  html: document.body.innerHTML,
+  html: document.documentElement.outerHTML +
+    [...document.querySelectorAll("video, audio")].map((m) => m.paused + "," + m.muted) +
+    (document.activeElement?.matches("input, textarea, select")
+      ? document.activeElement.outerHTML : ""),
 })
+"""
+
+INCOMPLETE_FORM_JS = """
+(el) => !!el.form && el.type === "submit" && !el.form.noValidate && el.form.matches(":invalid")
 """
 
 
 @dataclass
 class Outcome:
-    """What a click did, in words, and whether the test blocked a change to the site's data."""
+    """What a click did, in words, whether the test blocked a change to the site's data, and
+    whether nothing happened at all."""
 
     happened: str
     blocked: bool
+    dead: bool
 
 
 def describe_change(before: dict, after: dict) -> list[str]:
@@ -145,10 +165,16 @@ def describe_change(before: dict, after: dict) -> list[str]:
         shown = ", ".join(f'"{line[:80]}"' for line in new[:SHOWN_LINES])
         out.append(f"New text appeared: {shown}.")
     elif after["html"] != before["html"]:
-        out.append("Something on the page changed, but no new text appeared.")
+        out.append(QUIET_CHANGE)
     if abs(after["y"] - before["y"]) > 50:
         out.append("The page scrolled.")
     return out
+
+
+def safe_name(name: str) -> str:
+    """Only letters, digits, dots and dashes, as Windows refuses ? : * and the like in file
+    names."""
+    return re.sub(r"[^\w.-]", "_", name)
 
 
 def profile(playwright: Playwright, engine: str, device: str) -> dict:
@@ -187,6 +213,7 @@ class Session:
         self.blocked: list[str] = []
         self.findings: list[Finding] = []
         self.link_status: dict[str, int] = {}
+        self.clicked: set[tuple[str, str]] = set()
         self.raw_paths: dict[str, str] = {}
         self.viewport = ""
 
@@ -246,6 +273,13 @@ class Session:
     def url(self, path: str) -> str:
         return urljoin(self.base_url + "/", path.lstrip("/"))
 
+    def click_steps(self, element: str) -> str:
+        """How to repeat a click on the open page."""
+        return (
+            f"1. Open {self.url(self.path)} on a {self.device} screen ({self.viewport}) in "
+            f"{self.engine}.\n2. Click {element}."
+        )
+
     def same_site(self, url: str) -> bool:
         return urlparse(url).netloc == urlparse(self.base_url).netloc
 
@@ -257,6 +291,7 @@ class Session:
         self.raw_paths[self.path] = raw
         page = await self._use_device(device)
         self.problems = []
+        self.blocked = []
         started = time.monotonic()
         response = await page.goto(self.url(raw), wait_until="load")
         await page.wait_for_timeout(1500)
@@ -274,9 +309,12 @@ class Session:
             if finding not in self.findings:
                 self.findings.append(finding)
         suffix = "" if self.engine == "chromium" else f"-{self.engine}"
-        name = urlparse(self.path).path.strip("/") or "home"
-        await self.screenshot(f"{name}-{device}{suffix}")
+        await self.screenshot(f"{self.page_name}-{device}{suffix}")
         return await self.snapshot()
+
+    @property
+    def page_name(self) -> str:
+        return urlparse(self.path).path.strip("/") or "home"
 
     async def click(self, name: str) -> str:
         """Click the button or link with this name, or else the text."""
@@ -294,14 +332,18 @@ class Session:
         await page.wait_for_timeout(1500)
         return await self.snapshot()
 
-    async def page_map(self, picture: Path) -> dict:
-        """Save a picture of the whole page and return where its buttons and links are."""
+    async def page_map(self) -> dict:
+        """Save a picture of the whole page and return its name and where the page's buttons and
+        links are."""
         assert self.page
         await self.page.evaluate(SCROLL_JS)
         await self.page.wait_for_timeout(500)
         found = await self.page.evaluate(BUTTONS_JS, None)
-        await self.page.screenshot(path=picture, full_page=True, type="jpeg", quality=75)
-        return found
+        picture = f"buttons-{safe_name(self.page_name)}-{self.device}.jpg"
+        await self.page.screenshot(
+            path=self.out_dir / "screenshots" / picture, full_page=True, type="jpeg", quality=75
+        )
+        return {"page": self.path, "device": self.device, "picture": picture, **found}
 
     async def click_control(self, kind: str, name: str, nth: int) -> Outcome | None:
         """Click exactly one button or link from the page map, and say what happened. None if
@@ -314,7 +356,8 @@ class Session:
             return None
         tabs: list[Page] = []
         blocked: list[str] = []
-        downloads: list[str] = []
+        loaded: list[str] = []
+        other: list[str] = []
 
         def on_tab(tab: Page) -> None:
             tabs.append(tab)
@@ -323,32 +366,65 @@ class Session:
             # Analytics pings aren't what the visitor asked the button to do.
             if request.method not in SAFE_METHODS and request.resource_type != "ping":
                 blocked.append(f"{request.method} {request.url}")
+            elif request.method in SAFE_METHODS and request.resource_type in (
+                "fetch",
+                "xhr",
+                "script",
+            ):
+                loaded.append(request.url)
+
+        def on_download(download: Download) -> None:
+            other.append(f"It started a download of {download.suggested_filename}.")
+
+        def on_file_chooser(_: FileChooser) -> None:
+            other.append("It opened a file picker.")
+
+        async def on_dialog(dialog: Dialog) -> None:
+            other.append(f'It showed a message: "{dialog.message[:80]}".')
+            await dialog.dismiss()
 
         self.context.on("page", on_tab)
         page.on("request", on_request)
-        page.on("download", lambda d: downloads.append(d.suggested_filename))
+        page.on("download", on_download)
+        page.on("filechooser", on_file_chooser)
+        page.on("dialog", on_dialog)
         try:
             await element.scroll_into_view_if_needed(timeout=5000)
+            await page.wait_for_timeout(300)
+            incomplete = await element.evaluate(INCOMPLETE_FORM_JS)
             before = await page.evaluate(STATE_JS)
             await element.click(timeout=5000)
-            await page.wait_for_timeout(1500)
+            await page.wait_for_timeout(600)
+            await page.wait_for_load_state("load")
+            soon = await page.evaluate(STATE_JS)
+            await page.wait_for_timeout(900)
             await page.wait_for_load_state("load")
             after = await page.evaluate(STATE_JS)
         except PlaywrightError:
             return None
         finally:
-            page.remove_listener("request", on_request)
             self.context.remove_listener("page", on_tab)
-        happened = describe_change(before, after)
+            page.remove_listener("request", on_request)
+            page.remove_listener("download", on_download)
+            page.remove_listener("filechooser", on_file_chooser)
+            page.remove_listener("dialog", on_dialog)
+        # A page that first moves later, with nothing loading, moved by itself, such as a slideshow.
+        by_itself = not describe_change(before, soon) and not (loaded or blocked)
+        happened = [] if by_itself else describe_change(before, after)
         for tab in tabs:
             happened.append(f"It opened a new tab at {tab.url}.")
             await tab.close()
-        happened += [f"It started a download of {name}." for name in downloads]
+        happened += other
         if blocked and not self.allow_writes:
             happened.append(f"The test blocked it from sending data: {blocked[0]}.")
+        if incomplete and happened in ([], [QUIET_CHANGE]):
+            happened = ["The browser asked for the form's missing fields."]
+        if not happened and loaded:
+            happened.append("It loaded data, but nothing on the page changed.")
         return Outcome(
             " ".join(happened) or "Nothing. The page didn't move, open anything or change.",
-            bool(blocked) and not self.allow_writes,
+            blocked=bool(blocked) and not self.allow_writes,
+            dead=not happened,
         )
 
     async def fill(self, field: str, value: str) -> str:
@@ -363,11 +439,9 @@ class Session:
         return f"Filled {field!r}."
 
     async def screenshot(self, name: str) -> Path:
-        """Save a full-page screenshot. The name keeps only letters, digits, dots and
-        dashes, as Windows refuses ? : * and the like in file names."""
+        """Save a full-page screenshot."""
         assert self.page
-        safe = re.sub(r"[^\w.-]", "_", name)
-        path = self.out_dir / "screenshots" / f"{safe}.png"
+        path = self.out_dir / "screenshots" / f"{safe_name(name)}.png"
         await self.page.screenshot(path=path, full_page=True)
         return path
 

@@ -1,5 +1,4 @@
 import json
-import os
 import subprocess
 import sys
 from pathlib import Path
@@ -162,67 +161,76 @@ def test_batched_fix_prompt(reports):
     assert client.get("/api/runs/snap/run2/fix-prompt?severity=urgent").status_code == 422
 
 
-LABEL = {
-    "device": "phone",
-    "kind": "link",
-    "name": "Buy →",
-    "nth": 0,
-    "expected": "Open the shop",
-}
-
-
-def test_start_a_run_with_labels(monkeypatch):
-    monkeypatch.setattr(main.subprocess, "Popen", FakeProcess)
-    response = client.post("/api/runs", json={"url": "http://x", "labels": [LABEL]})
-    process = cast(FakeProcess, main.jobs[response.json()["job_id"]].process)
-    assert process.args[-2] == "--labels"
-    assert process.args[-1].isascii()
-    assert json.loads(process.args[-1]) == [LABEL]
-    for wrong in ([LABEL] * 6, [{**LABEL, "expected": ""}], [{**LABEL, "expected": "x" * 201}]):
-        assert (
-            client.post("/api/runs", json={"url": "http://x", "labels": wrong}).status_code == 422
-        )
-
-
-def test_an_old_report_has_no_labels(reports):
-    assert client.get("/api/runs/snap/run1").json()["labels"] == []
+BUTTON = {"kind": "link", "name": "Buy →", "nth": 0}
+LABEL = {**BUTTON, "page": "/", "device": "phone", "expected": "Open the shop"}
 
 
 @pytest.fixture
-def capture(tmp_path, monkeypatch):
-    """Stands in for the capture process: writes its files, or fails with an error."""
-    monkeypatch.setattr(main, "PAGE_MAPS", tmp_path)
-    state: dict[str, str | bool] = {"error": "", "slow": False}
+def recheck(reports, monkeypatch):
+    """A run with one dead button, and a stand-in for the process that rechecks it."""
+    path = reports / "snap" / "run2" / "report.json"
+    data = json.loads(path.read_text())
+    dead = {
+        **BROKEN,
+        "device": "phone",
+        "title": '"Buy →" does nothing when clicked',
+        "detail": "Nothing.",
+    }
+    data["findings"].append(dead)
+    data["buttons"] = [{"page": "/", "device": "phone", "buttons": [{**BUTTON, "status": "dead"}]}]
+    path.write_text(json.dumps(data))
+    state = {"status": "issue", "error": "", "slow": "", "args": []}
 
     def fake_run(args, **kwargs):
+        state["args"] = args
         if state["slow"]:
             raise subprocess.TimeoutExpired(args, 1)
-        folder = Path(args[-1])
-        (folder / "phone.jpg").write_bytes(b"jpg")
-        (folder / "page_map.json").write_text('{"phone": {"buttons": []}}')
+        issue = state["status"] == "issue"
+        finding = {**TYPO, "id": "abc", "device": "phone", "title": "Wrong"}
+        label = {**json.loads(args[4]), "status": state["status"]}
+        Path(args[5]).write_text(
+            json.dumps(
+                {
+                    "label": {**label, "finding_id": "abc" if issue else ""},
+                    "findings": [finding] if issue else [],
+                    "usage": {"input_tokens": 100, "output_tokens": 20, "cost_usd": 0.001},
+                }
+            )
+        )
         return subprocess.CompletedProcess(args, bool(state["error"]), "", state["error"])
 
     monkeypatch.setattr(main.subprocess, "run", fake_run)
     return state
 
 
-def test_page_maps(capture, tmp_path):
-    for age in range(main.KEPT_PAGE_MAPS + 1):
-        (tmp_path / f"old{age}").mkdir()
-        os.utime(tmp_path / f"old{age}", (age, age))
-    page_map = client.post("/api/page-maps", json={"url": "http://x"}).json()
-    assert page_map["devices"] == {"phone": {"buttons": []}}
-    assert client.get(f"/api/page-maps/{page_map['id']}/phone").content == b"jpg"
-    assert client.get(f"/api/page-maps/{page_map['id']}/desktop").status_code == 404
-    assert client.get(f"/api/page-maps/{page_map['id']}/page_map").status_code == 422
-    kept = {p.name for p in tmp_path.iterdir()}
-    assert kept == {"old2", "old3", "old4", "old5", page_map["id"]}
+def test_recheck_a_button(recheck):
+    url = "/api/runs/snap/run2/labels"
+    data = client.post(url, json=LABEL).json()
+    assert recheck["args"][3] == "http://x"
+    assert recheck["args"][4].isascii()
+    assert recheck["args"][-2:] == ["--browser", "chromium"]
+    assert [r["status"] for r in data["labels"]] == ["issue"]
+    titles = [f["title"] for f in data["findings"]]
+    assert "Wrong" in titles
+    assert '"Buy →" does nothing when clicked' not in titles
+    assert next(f for f in data["findings"] if f["title"] == "Wrong")["fix_prompt"]
+    assert data["tokens"] == {"input": 100, "output": 20}
+
+    # Fixed since: the new result takes the place of the old one and its finding.
+    recheck["status"] = "pass"
+    data = client.post(url, json=LABEL).json()
+    assert [r["status"] for r in data["labels"]] == ["pass"]
+    assert "Wrong" not in [f["title"] for f in data["findings"]]
+    assert data["estimated_cost_usd"] == 0.002
 
 
-def test_a_page_that_cannot_be_captured(capture):
-    capture["error"] = "Traceback\nnet::ERR_NAME_NOT_RESOLVED"
-    response = client.post("/api/page-maps", json={"url": "http://x"})
-    assert (response.status_code, response.json()["detail"]) == (502, capture["error"])
-    capture["slow"] = True
-    assert client.post("/api/page-maps", json={"url": "http://x"}).status_code == 504
-    assert client.post("/api/page-maps", json={"url": "file:///etc/passwd"}).status_code == 422
+def test_a_recheck_that_cannot_run(recheck):
+    url = "/api/runs/snap/run2/labels"
+    assert client.post(url, json={**LABEL, "page": "http://other"}).status_code == 404
+    assert client.post(url, json={**LABEL, "expected": ""}).status_code == 422
+    assert client.post("/api/runs/snap/run1/labels", json=LABEL).status_code == 404
+    recheck["error"] = "Traceback\nnet::ERR_NAME_NOT_RESOLVED"
+    response = client.post(url, json=LABEL)
+    assert (response.status_code, response.json()["detail"]) == (502, recheck["error"])
+    recheck["slow"] = "yes"
+    assert client.post(url, json=LABEL).status_code == 504

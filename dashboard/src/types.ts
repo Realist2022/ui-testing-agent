@@ -26,7 +26,8 @@ export interface Finding {
 
 export type Device = "phone" | "desktop";
 
-/** A button or link on a page, with its box as percentages of the page. */
+/** A button or link on a page, with its box as percentages of the page and what a click on it
+ * did. Skipped ones are links to other pages, repeats, and ones that couldn't be clicked. */
 export interface PageButton {
   kind: "button" | "link";
   name: string;
@@ -35,18 +36,22 @@ export interface PageButton {
   y: number;
   w: number;
   h: number;
+  status: "dead" | "works" | "skipped";
+  happened: string;
 }
 
-export interface PageMap {
-  id: string;
-  devices: Record<
-    Device,
-    { width: number; height: number; buttons: PageButton[] }
-  >;
+export interface ButtonMap {
+  page: string;
+  device: Device;
+  picture: string;
+  width: number;
+  height: number;
+  buttons: PageButton[];
 }
 
 /** A button the user picked, and what they expect it to do. */
 export interface Label {
+  page: string;
   device: Device;
   kind: PageButton["kind"];
   name: string;
@@ -54,11 +59,7 @@ export interface Label {
   expected: string;
 }
 
-export interface LabelResult {
-  device: Device;
-  kind: PageButton["kind"];
-  name: string;
-  expected: string;
+export interface LabelResult extends Label {
   status: "pass" | "issue" | "blocked" | "unsure";
   happened: string;
   note: string;
@@ -71,6 +72,7 @@ export interface Run {
   started: string;
   summaries: Record<string, string>;
   labels?: LabelResult[];
+  buttons?: ButtonMap[];
   skipped: string[];
   errors?: string[];
   findings: Finding[];

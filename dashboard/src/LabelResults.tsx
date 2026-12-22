@@ -7,22 +7,22 @@ const STATUS: Record<LabelResult["status"], string> = {
   unsure: "Not sure",
 };
 
-/** What happened to each button the user labelled before the run. */
+/** What happened to each button the user labelled in a run. */
 export function LabelResults({
   results,
 }: Readonly<{ results: LabelResult[] }>) {
   if (results.length === 0) return null;
   return (
-    <section className="panel" aria-label="Your buttons">
-      <h2>Your buttons</h2>
+    <>
+      <h3>What you asked to check</h3>
       {results.map((r, i) => (
         <article key={i} className="finding">
-          <h3>
+          <h4>
             <span className={`badge status-${r.status}`}>
               {STATUS[r.status]}
             </span>{" "}
             {r.name || "(no name)"}
-          </h3>
+          </h4>
           <p className="meta">
             {r.kind} on {r.device}
           </p>
@@ -40,6 +40,6 @@ export function LabelResults({
           )}
         </article>
       ))}
-    </section>
+    </>
   );
 }

@@ -1,6 +1,5 @@
 import { type SyntheticEvent, useState } from "react";
-import { ButtonPicker } from "./ButtonPicker";
-import { getJson, type Job, type Label, postJson } from "./types";
+import { getJson, type Job, postJson } from "./types";
 
 const BROWSERS = [
   ["chromium", "Chromium"],
@@ -17,7 +16,6 @@ export function NewRun({
   const [url, setUrl] = useState("");
   const [browser, setBrowser] = useState("chromium");
   const [checksOnly, setChecksOnly] = useState(false);
-  const [labels, setLabels] = useState<Label[]>([]);
   const [state, setState] = useState<"idle" | "running" | "failed">("idle");
   const [output, setOutput] = useState("");
 
@@ -42,7 +40,6 @@ export function NewRun({
         url,
         browser,
         checks_only: checksOnly,
-        labels,
       });
       await follow(job_id);
     } catch (error) {
@@ -62,7 +59,6 @@ export function NewRun({
           value={url}
           onChange={(e) => {
             setUrl(e.target.value);
-            setLabels([]);
           }}
         />
       </label>
@@ -96,7 +92,6 @@ export function NewRun({
       <button type="submit" className="primary" disabled={state === "running"}>
         {state === "running" ? "Testing…" : "Test"}
       </button>
-      <ButtonPicker url={url} labels={labels} onChange={setLabels} />
       {state === "failed" && (
         <div className="failed" role="alert">
           <p>The run failed.</p>

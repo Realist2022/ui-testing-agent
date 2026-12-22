@@ -2,6 +2,7 @@
 
 from typing import TYPE_CHECKING, Any
 
+from agent.privacy import sanitize_url
 from agent.report import Finding
 
 if TYPE_CHECKING:
@@ -9,6 +10,7 @@ if TYPE_CHECKING:
 
 SLOW_SECONDS = 5
 SHOWN = 5
+CLICK_LIMIT = 20
 
 METRICS_JS = """
 () => {
@@ -196,3 +198,59 @@ async def run(session: "Session", seconds: float) -> list[Finding]:
             )
         )
     return out
+
+
+def dead_title(name: str) -> str:
+    return f'"{name}" does nothing when clicked' if name else "A button with no name does nothing"
+
+
+async def dead_buttons(session: "Session") -> dict[str, Any]:
+    """Click the open page's buttons, and links that lead nowhere else, and record each one that
+    does nothing. Returns the picture and boxes of the page's buttons with what each did.
+
+    A button repeated on the page, or already clicked on another page such as one in the header,
+    is clicked once. The page is loaded again after a click that changed it."""
+    page_map = await session.page_map()
+    names: set[tuple[str, str]] = set()
+    clicks = 0
+    changed = False
+    for b in page_map["buttons"]:
+        html, clickable = b.pop("html"), b.pop("clickable")
+        kind, name = b["kind"], b["name"]
+        b.update(name=sanitize_url(name), status="skipped", happened="")
+        repeat = (kind, name or html)
+        seen = (session.device, html)
+        if not clickable or repeat in names or seen in session.clicked or clicks == CLICK_LIMIT:
+            continue
+        names.add(repeat)
+        session.clicked.add(seen)
+        clicks += 1
+        if changed:
+            await session.load(session.path, session.device)
+        outcome = await session.click_control(kind, name, b["nth"])
+        if outcome and outcome.dead:
+            # Once more, in case the page wasn't ready for the first click.
+            outcome = await session.click_control(kind, name, b["nth"])
+        changed = outcome is None or not outcome.dead
+        if outcome is None:
+            continue
+        b.update(
+            status="dead" if outcome.dead else "works", happened=sanitize_url(outcome.happened)
+        )
+        if outcome.dead:
+            element = f'the "{name}" {kind}' if name else html[:120]
+            session.findings.append(
+                Finding(
+                    session.path,
+                    session.device,
+                    "high",
+                    dead_title(name),
+                    "Clicking it doesn't move the page, open anything or change it.",
+                    "Make it do what a visitor would expect, or remove it.",
+                    browser=session.engine,
+                    viewport=session.viewport,
+                    element=element,
+                    steps=session.click_steps(element),
+                )
+            )
+    return page_map

@@ -10,4 +10,4 @@ def test_score():
         Finding("/", "desktop", "low", "Typo", "It says recieve.", "Fix it.", source="agent"),
         Finding("/", "desktop", "low", "Copyright 2019", "Old year.", "Update it."),
     ]
-    assert [found for _, found in evals.score(planted, findings)] == [True, False, False, False]
+    assert [found for _, found in evals.score(planted, findings)] == [True, False, False]

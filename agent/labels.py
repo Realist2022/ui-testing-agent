@@ -1,9 +1,11 @@
-"""Buttons the user labels with what they should do: capture a page so they can pick them, then
-click each one and judge what happened."""
+"""Rechecks one button against what the user says it should do: click it on a fresh page, and
+have the AI judge what happened."""
 
 import argparse
 import asyncio
 import json
+import os
+from dataclasses import asdict
 from pathlib import Path
 from typing import Literal, cast
 
@@ -13,11 +15,10 @@ from playwright.async_api import async_playwright
 from pydantic import BaseModel, Field
 
 from agent import main
-from agent.browser import DEVICES, Session
+from agent.__main__ import load_site, pages
+from agent.browser import Session
 from agent.privacy import sanitize_url
 from agent.report import Finding, Label, Usage
-
-PAGE = "/"
 
 SYSTEM_PROMPT = """You check one button or link of a website. The site's owner says what it should
 do; you are told what happened when it was clicked in a real browser. Decide whether that matches
@@ -57,16 +58,13 @@ async def judge(label: Label, happened: str, llm: BaseChatModel, usage: Usage) -
     return answer["parsed"]
 
 
-async def check(
-    label: Label, session: Session, llm: BaseChatModel | None, usage: Usage
-) -> dict[str, str]:
-    """Click one labelled button on a freshly loaded page. Returns its result, and records an
+async def check(label: Label, session: Session, llm: BaseChatModel | None, usage: Usage) -> dict:
+    """Click a labelled button on a freshly loaded page. Returns its result, and records an
     issue in session.findings. Without a model it only says what happened."""
-    await session.load(PAGE, label.device)
+    await session.load(real_path(session.base_url, label.page), label.device)
     outcome = await session.click_control(label.kind, label.name, label.nth)
     result = {
-        **label.model_dump(include={"device", "kind"}),
-        "name": sanitize_url(label.name),
+        **label.model_dump(),
         "expected": sanitize_url(label.expected),
         "status": "unsure",
         "happened": "",
@@ -75,19 +73,21 @@ async def check(
     }
     if outcome is None:
         return {**result, "note": "It couldn't be found or clicked, so it wasn't tested."}
-    happened, blocked = sanitize_url(outcome.happened), outcome.blocked
+    happened = sanitize_url(outcome.happened)
     result["happened"] = happened
     if llm is None:
-        return {**result, "note": "The AI was off, so compare what happened with what you expect."}
+        note = "There's no OpenRouter key, so compare what happened with what you expect."
+        return {**result, "note": note}
     verdict = await judge(label, happened, llm, usage)
     if verdict is None:
         return {**result, "note": "The AI didn't give a clear answer."}
     result["note"] = sanitize_url(verdict.note)
     if verdict.result != "issue":
         return {**result, "status": verdict.result}
-    if blocked:
+    if outcome.blocked:
         note = "It tried to change data, which the test blocks, so it couldn't be fully tested."
         return {**result, "status": "blocked", "note": note}
+    element = f'the "{label.name}" {label.kind}'
     finding = Finding(
         session.path,
         label.device,
@@ -98,34 +98,40 @@ async def check(
         source="agent",
         browser=session.engine,
         viewport=session.viewport,
-        element=f'the "{label.name}" {label.kind}',
-        steps=(
-            f"1. Open {session.url(PAGE)} on a {label.device} screen ({session.viewport}) in "
-            f'{session.engine}.\n2. Click the "{label.name}" {label.kind}.'
-        ),
+        element=element,
+        steps=session.click_steps(element),
     )
     session.findings.append(finding)
     return {**result, "status": "issue", "finding_id": finding.id}
 
 
-async def capture(url: str, out_dir: Path) -> None:
-    """Save a picture of a page on each device, and page_map.json with where its buttons are."""
-    page_map = {}
+def real_path(url: str, page: str) -> str:
+    """The page's path as the browser needs it: a private link is masked in the report, so it's
+    looked up in the site's config."""
+    chosen, _ = pages(load_site(url), None)
+    return next((p["path"] for p in chosen if sanitize_url(p["path"]) == page), page)
+
+
+async def recheck(url: str, label: Label, engine: str, out: Path) -> None:
+    """Check one button and write its result, finding and AI usage to a JSON file."""
+    llm = main.model() if os.getenv("OPENROUTER_API_KEY") else None
+    usage = Usage()
     async with async_playwright() as playwright:
-        session = Session(playwright, url, out_dir)
+        session = Session(playwright, url, out.parent, engine=engine)
         await session.start()
         try:
-            for device in DEVICES:
-                await session.load(PAGE, device)
-                page_map[device] = await session.page_map(out_dir / f"{device}.jpg")
+            result = await check(label, session, llm, usage)
         finally:
             await session.close()
-    (out_dir / "page_map.json").write_text(json.dumps(page_map))
+    findings = [{"id": f.id, **asdict(f)} for f in session.findings]
+    out.write_text(json.dumps({"label": result, "findings": findings, "usage": asdict(usage)}))
 
 
 if __name__ == "__main__":
-    parser = argparse.ArgumentParser(description="Picture a page and list its buttons.")
+    parser = argparse.ArgumentParser(description="Recheck one button of a site.")
     parser.add_argument("url")
-    parser.add_argument("out_dir", type=Path)
+    parser.add_argument("label", type=Label.model_validate_json, help="the button, as JSON")
+    parser.add_argument("out", type=Path, help="the JSON file to write the result to")
+    parser.add_argument("--browser", default="chromium")
     args = parser.parse_args()
-    asyncio.run(capture(args.url, args.out_dir))
+    asyncio.run(recheck(args.url, args.label, args.browser, args.out))

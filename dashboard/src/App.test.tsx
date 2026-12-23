@@ -77,7 +77,10 @@ const run: Run = {
   new_finding_ids: ["typo"],
   duration_seconds: 42.4,
   estimated_cost_usd: 0.0123,
-  errors: ["webkit: couldn't start"],
+  errors: [
+    "webkit: couldn't start (BrowserType.launch: Executable doesn't exist at C:\\webkit.exe)",
+    "/about in chromium: Timeout: 30s",
+  ],
 };
 
 const firstRun: Run = {
@@ -133,7 +136,7 @@ it("shows the newest run's findings, merged across devices", async () => {
     ),
   ).toBeDefined();
   expect(
-    screen.getByText("Couldn't test webkit: couldn't start"),
+    screen.getByText("Couldn't test webkit, /about in chromium"),
   ).toBeDefined();
   expect(screen.getByText("http://snap.test/terms (HTTP 404)")).toBeDefined();
   expect(screen.getByText("It says recieve.")).toBeDefined();
@@ -164,6 +167,18 @@ it("keeps the page summaries closed until they're opened", async () => {
   expect(details?.textContent).not.toContain("Couldn't test");
   fireEvent.click(title);
   expect(details?.open).toBe(true);
+});
+
+it("folds away what couldn't be tested, with how to fix it", async () => {
+  stubApi({ "/api/runs": runs, "/api/runs/snap/run2": run });
+  render(<App />);
+  const title = await screen.findByText(/^Couldn't test webkit/);
+  const details = title.closest("details");
+  expect(details?.open).toBe(false);
+  expect(details?.textContent).toContain(
+    "Run uv run playwright install webkit in the project folder",
+  );
+  expect(details?.textContent).toContain("/about in chromium: Timeout: 30s");
 });
 
 it("shows the run's metrics", async () => {

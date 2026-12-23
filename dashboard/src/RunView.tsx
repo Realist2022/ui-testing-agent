@@ -109,11 +109,39 @@ function Summaries({ summaries }: Readonly<{ summaries: Run["summaries"] }>) {
   const pages = Object.entries(summaries);
   if (pages.length === 0) return null;
   return (
-    <details className="summaries">
+    <details className="fold">
       <summary>Page summaries from the AI ({pages.length})</summary>
       {pages.map(([page, text]) => (
         <p key={page}>
           <strong>{page}</strong>: {text}
+        </p>
+      ))}
+    </details>
+  );
+}
+
+/** What the run couldn't test. The title names each one, so it can't be missed while closed. */
+function Problems({ errors }: Readonly<{ errors: string[] }>) {
+  if (errors.length === 0) return null;
+  const problems = errors.map((error) => {
+    const [name, ...reason] = error.split(": ");
+    return { name, reason: reason.join(": ") };
+  });
+  return (
+    <details className="fold problems">
+      <summary>Couldn't test {problems.map((p) => p.name).join(", ")}</summary>
+      {problems.map(({ name, reason }) => (
+        <p key={name + reason}>
+          <strong>{name}</strong>:{" "}
+          {reason.includes("Executable doesn't exist") ? (
+            <>
+              not installed on this computer. Run{" "}
+              <code>uv run playwright install {name}</code> in the project
+              folder, then test again.
+            </>
+          ) : (
+            reason
+          )}
         </p>
       ))}
     </details>
@@ -170,9 +198,7 @@ export function RunView({ id }: Readonly<{ id: string }>) {
         <Metrics run={run} groups={all} />
         <Summaries summaries={run.summaries} />
         {run.skipped.length > 0 && <p>Not tested: {run.skipped.join("; ")}</p>}
-        {run.errors?.map((error) => (
-          <p key={error}>Couldn't test {error}</p>
-        ))}
+        <Problems errors={run.errors ?? []} />
       </section>
 
       <Buttons

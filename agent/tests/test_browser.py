@@ -9,6 +9,10 @@ async def test_snapshot_lists_controls(session):
     assert "Failed to load the gallery" in text
 
 
+async def test_load_time_leaves_out_the_agents_own_pause(session):
+    assert await session.load("/", "desktop") < 1.5
+
+
 async def test_click_and_fill(session):
     await session.open("/", "desktop")
     assert await session.fill("Your email", "guest@example.com") == "Filled 'Your email'."

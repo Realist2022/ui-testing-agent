@@ -14,7 +14,8 @@ dashboard) and `screenshots/`. `npm run dev` shows every run at http://localhost
 ## Where a finding comes from
 
 - **automatic check**: measured by the browser. Reliable, but it can't tell whether the page
-  makes sense.
+  makes sense. "Slow to load" is one load, timed on your computer and connection, over 5
+  seconds.
 - **agent**: the AI's judgment after using the page. Read it as a reviewer's note: most are
   worth fixing, and some will be matters of taste.
 

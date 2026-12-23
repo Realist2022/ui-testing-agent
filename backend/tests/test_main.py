@@ -53,6 +53,14 @@ def test_list_runs(reports):
     runs = client.get("/api/runs").json()
     assert [r["id"] for r in runs] == ["snap/run2", "snap/run1"]
     assert runs[0]["counts"] == {"high": 1, "medium": 0, "low": 1}
+    assert not runs[0]["incomplete"]
+
+
+def test_a_run_with_errors_is_incomplete(reports):
+    path = reports / "snap" / "run2" / "report.json"
+    data = json.loads(path.read_text())
+    path.write_text(json.dumps(data | {"errors": ["webkit: couldn't start"]}))
+    assert [r["incomplete"] for r in client.get("/api/runs").json()] == [True, False]
 
 
 def test_get_run(reports):

@@ -22,7 +22,8 @@ dashboard) and `screenshots/`. `npm run dev` shows every run at http://localhost
 
 A run in several browsers (`--browser all`) lists each problem once, with the browsers it
 appeared in. If a browser fails to start or a page times out in it, the report says so under
-"Not tested" and the other browsers' results are kept. The AI pass runs in the first browser
+"Not tested" and the other browsers' results are kept. The dashboard labels that run
+"Incomplete" and says what to do about it. The AI pass runs in the first browser
 only, to keep the cost down.
 
 ## Buttons

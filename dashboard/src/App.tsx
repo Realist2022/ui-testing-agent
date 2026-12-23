@@ -51,6 +51,9 @@ export function App() {
                     {run.counts[s]} {s}
                   </span>
                 ))}
+                {run.incomplete && (
+                  <span className="badge incomplete">Incomplete</span>
+                )}
               </span>
             </button>
           ))}

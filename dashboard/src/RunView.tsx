@@ -2,6 +2,7 @@ import { type ReactNode, useEffect, useState } from "react";
 import { type Tool, TOOLS, withGuidance } from "./clipboard";
 import { CopyButton, ManualCopy } from "./Copy";
 import { Buttons } from "./Buttons";
+import { Problems } from "./Problems";
 import {
   type Finding,
   getJson,
@@ -114,34 +115,6 @@ function Summaries({ summaries }: Readonly<{ summaries: Run["summaries"] }>) {
       {pages.map(([page, text]) => (
         <p key={page}>
           <strong>{page}</strong>: {text}
-        </p>
-      ))}
-    </details>
-  );
-}
-
-/** What the run couldn't test. The title names each one, so it can't be missed while closed. */
-function Problems({ errors }: Readonly<{ errors: string[] }>) {
-  if (errors.length === 0) return null;
-  const problems = errors.map((error) => {
-    const [name, ...reason] = error.split(": ");
-    return { name, reason: reason.join(": ") };
-  });
-  return (
-    <details className="fold problems">
-      <summary>Couldn't test {problems.map((p) => p.name).join(", ")}</summary>
-      {problems.map(({ name, reason }) => (
-        <p key={name + reason}>
-          <strong>{name}</strong>:{" "}
-          {reason.includes("Executable doesn't exist") ? (
-            <>
-              not installed on this computer. Run{" "}
-              <code>uv run playwright install {name}</code> in the project
-              folder, then test again.
-            </>
-          ) : (
-            reason
-          )}
         </p>
       ))}
     </details>

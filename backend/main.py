@@ -98,7 +98,8 @@ def health() -> dict[str, str]:
 @app.get("/api/runs", operation_id="list_runs")
 def list_runs() -> list[dict[str, Any]]:
     """List every test run, newest first, with its count of findings by severity. A finding
-    seen on several devices or browsers counts once, and dismissed ones are left out."""
+    seen on several devices or browsers counts once, and dismissed ones are left out.
+    A run is incomplete if a browser, a page or the AI couldn't finish."""
     runs = []
     for path in REPORTS.glob("*/*/report.json"):
         data = _read(path.parent.parent.name, path.parent.name)
@@ -114,6 +115,7 @@ def list_runs() -> list[dict[str, Any]]:
                 "url": data["url"],
                 "started": data["started"],
                 "counts": counts,
+                "incomplete": bool(data.get("errors")),
             }
         )
     return sorted(runs, key=lambda r: r["started"], reverse=True)

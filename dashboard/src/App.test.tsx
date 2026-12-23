@@ -18,6 +18,7 @@ const runs: RunSummary[] = [
     url: "http://snap.test",
     started: "2026-01-02T10:00:00",
     counts: { high: 1, medium: 0, low: 1 },
+    incomplete: true,
   },
   {
     id: "snap/run1",
@@ -25,6 +26,7 @@ const runs: RunSummary[] = [
     url: "http://snap.test",
     started: "2026-01-01T10:00:00",
     counts: { high: 0, medium: 0, low: 0 },
+    incomplete: false,
   },
 ];
 
@@ -77,10 +79,7 @@ const run: Run = {
   new_finding_ids: ["typo"],
   duration_seconds: 42.4,
   estimated_cost_usd: 0.0123,
-  errors: [
-    "webkit: couldn't start (BrowserType.launch: Executable doesn't exist at C:\\webkit.exe)",
-    "/about in chromium: Timeout: 30s",
-  ],
+  errors: ["webkit: couldn't start"],
 };
 
 const firstRun: Run = {
@@ -135,9 +134,7 @@ it("shows the newest run's findings, merged across devices", async () => {
       "/ on desktop, phone in chromium, firefox (automatic check)",
     ),
   ).toBeDefined();
-  expect(
-    screen.getByText("Couldn't test webkit, /about in chromium"),
-  ).toBeDefined();
+  expect(screen.getByText("Not fully tested: WebKit")).toBeDefined();
   expect(screen.getByText("http://snap.test/terms (HTTP 404)")).toBeDefined();
   expect(screen.getByText("It says recieve.")).toBeDefined();
   expect(screen.getByAltText("Screenshot of home-desktop")).toBeDefined();
@@ -146,7 +143,9 @@ it("shows the newest run's findings, merged across devices", async () => {
   fireEvent.change(screen.getByLabelText("Show"), { target: { value: "low" } });
   expect(screen.queryByText("Broken links")).toBeNull();
 
-  const olderRun = screen.getAllByRole("button", { name: /Snap/ })[1];
+  const [newerRun, olderRun] = screen.getAllByRole("button", { name: /Snap/ });
+  expect(within(newerRun).getByText("Incomplete")).toBeDefined();
+  expect(within(olderRun).queryByText("Incomplete")).toBeNull();
   fireEvent.click(olderRun);
   expect(await screen.findByText("Nothing to fix.")).toBeDefined();
   expect(screen.getByText("First run of this site")).toBeDefined();
@@ -164,21 +163,9 @@ it("keeps the page summaries closed until they're opened", async () => {
   const details = title.closest("details");
   expect(details?.open).toBe(false);
   expect(details?.textContent).toContain(Object.values(run.summaries)[0]);
-  expect(details?.textContent).not.toContain("Couldn't test");
+  expect(details?.textContent).not.toContain("Not fully tested");
   fireEvent.click(title);
   expect(details?.open).toBe(true);
-});
-
-it("folds away what couldn't be tested, with how to fix it", async () => {
-  stubApi({ "/api/runs": runs, "/api/runs/snap/run2": run });
-  render(<App />);
-  const title = await screen.findByText(/^Couldn't test webkit/);
-  const details = title.closest("details");
-  expect(details?.open).toBe(false);
-  expect(details?.textContent).toContain(
-    "Run uv run playwright install webkit in the project folder",
-  );
-  expect(details?.textContent).toContain("/about in chromium: Timeout: 30s");
 });
 
 it("shows the run's metrics", async () => {

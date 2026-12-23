@@ -2,6 +2,7 @@ import { type ReactNode, useEffect, useState } from "react";
 import { type Tool, TOOLS, withGuidance } from "./clipboard";
 import { CopyButton, ManualCopy } from "./Copy";
 import { Buttons } from "./Buttons";
+import { Problems } from "./Problems";
 import {
   type Finding,
   getJson,
@@ -109,7 +110,7 @@ function Summaries({ summaries }: Readonly<{ summaries: Run["summaries"] }>) {
   const pages = Object.entries(summaries);
   if (pages.length === 0) return null;
   return (
-    <details className="summaries">
+    <details className="fold">
       <summary>Page summaries from the AI ({pages.length})</summary>
       {pages.map(([page, text]) => (
         <p key={page}>
@@ -170,9 +171,7 @@ export function RunView({ id }: Readonly<{ id: string }>) {
         <Metrics run={run} groups={all} />
         <Summaries summaries={run.summaries} />
         {run.skipped.length > 0 && <p>Not tested: {run.skipped.join("; ")}</p>}
-        {run.errors?.map((error) => (
-          <p key={error}>Couldn't test {error}</p>
-        ))}
+        <Problems errors={run.errors ?? []} />
       </section>
 
       <Buttons

@@ -18,6 +18,7 @@ const runs: RunSummary[] = [
     url: "http://snap.test",
     started: "2026-01-02T10:00:00",
     counts: { high: 1, medium: 0, low: 1 },
+    incomplete: true,
   },
   {
     id: "snap/run1",
@@ -25,6 +26,7 @@ const runs: RunSummary[] = [
     url: "http://snap.test",
     started: "2026-01-01T10:00:00",
     counts: { high: 0, medium: 0, low: 0 },
+    incomplete: false,
   },
 ];
 
@@ -132,9 +134,7 @@ it("shows the newest run's findings, merged across devices", async () => {
       "/ on desktop, phone in chromium, firefox (automatic check)",
     ),
   ).toBeDefined();
-  expect(
-    screen.getByText("Couldn't test webkit: couldn't start"),
-  ).toBeDefined();
+  expect(screen.getByText("Not fully tested: WebKit")).toBeDefined();
   expect(screen.getByText("http://snap.test/terms (HTTP 404)")).toBeDefined();
   expect(screen.getByText("It says recieve.")).toBeDefined();
   expect(screen.getByAltText("Screenshot of home-desktop")).toBeDefined();
@@ -143,7 +143,9 @@ it("shows the newest run's findings, merged across devices", async () => {
   fireEvent.change(screen.getByLabelText("Show"), { target: { value: "low" } });
   expect(screen.queryByText("Broken links")).toBeNull();
 
-  const olderRun = screen.getAllByRole("button", { name: /Snap/ })[1];
+  const [newerRun, olderRun] = screen.getAllByRole("button", { name: /Snap/ });
+  expect(within(newerRun).getByText("Incomplete")).toBeDefined();
+  expect(within(olderRun).queryByText("Incomplete")).toBeNull();
   fireEvent.click(olderRun);
   expect(await screen.findByText("Nothing to fix.")).toBeDefined();
   expect(screen.getByText("First run of this site")).toBeDefined();
@@ -161,7 +163,7 @@ it("keeps the page summaries closed until they're opened", async () => {
   const details = title.closest("details");
   expect(details?.open).toBe(false);
   expect(details?.textContent).toContain(Object.values(run.summaries)[0]);
-  expect(details?.textContent).not.toContain("Couldn't test");
+  expect(details?.textContent).not.toContain("Not fully tested");
   fireEvent.click(title);
   expect(details?.open).toBe(true);
 });

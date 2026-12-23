@@ -16,8 +16,9 @@ Built:
   recheck a button; dismissing and restoring a finding
 - `dashboard/`: a form to test a URL in a chosen browser, the list of runs, each page's buttons on
   a picture of it and in a numbered list, with the dead ones marked and a box to say what one
-  should do, and each run's
-  metric cards, summaries, findings (filtered by severity, with dismissing) and screenshots;
+  should do, and each run's metric cards, summaries, findings (filtered by severity, with
+  dismissing) and screenshots; what a run couldn't finish testing, with what to do about it, and
+  an "Incomplete" label on that run in the list;
   "Copy fix prompt" on each finding and "Copy all high fixes", for Claude Code, Cursor, Lovable
   or Bolt
 - `e2e/`: four tests of the dashboard

@@ -6,6 +6,8 @@ export interface RunSummary {
   url: string;
   started: string;
   counts: Record<Severity, number>;
+  /** Whether a browser, page or the AI's check couldn't finish. */
+  incomplete: boolean;
 }
 
 export interface Finding {

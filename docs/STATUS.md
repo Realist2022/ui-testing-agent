@@ -15,7 +15,8 @@ Built:
   `GET /api/jobs/{job_id}` to start and follow a run; `POST /api/runs/{site}/{run}/labels` to
   recheck a button; dismissing and restoring a finding
 - `dashboard/`: a form to test a URL in a chosen browser, the list of runs, each page's buttons on
-  a picture of it with the dead ones marked and a box to say what one should do, and each run's
+  a picture of it and in a numbered list, with the dead ones marked and a box to say what one
+  should do, and each run's
   metric cards, summaries, findings (filtered by severity, with dismissing) and screenshots;
   "Copy fix prompt" on each finding and "Copy all high fixes", for Claude Code, Cursor, Lovable
   or Bolt

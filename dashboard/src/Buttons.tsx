@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { type ReactNode, useEffect, useRef, useState } from "react";
 import { LabelResults } from "./LabelResults";
 import {
   type ButtonMap,
@@ -38,8 +38,8 @@ function Picture({
 }: Readonly<{
   src: string;
   map: ButtonMap;
-  picked: PageButton | null;
-  onPick: (button: PageButton) => void;
+  picked: number | null;
+  onPick: (index: number) => void;
 }>) {
   return (
     <div className="picture-scroll">
@@ -57,7 +57,7 @@ function Picture({
             type="button"
             className={`box ${b.status}`}
             aria-label={`${String(i + 1)}: ${shown(b.name)}, ${b.kind}, ${DID[b.status].toLowerCase()}`}
-            aria-pressed={b === picked}
+            aria-pressed={i === picked}
             style={{
               left: `${String(b.x)}%`,
               top: `${String(b.y)}%`,
@@ -65,7 +65,7 @@ function Picture({
               height: `${String(b.h)}%`,
             }}
             onClick={() => {
-              onPick(b);
+              onPick(i);
             }}
           >
             <span>{i + 1}</span>
@@ -112,8 +112,7 @@ function Picked({
   }
 
   return (
-    <div className="finding expected">
-      <h3>{shown(button.name)}</h3>
+    <div className="expected">
       <p>
         {button.happened ||
           "Not clicked in this run: it's a link to another page, a repeat, or it couldn't be clicked."}
@@ -144,6 +143,41 @@ function Picked({
         </p>
       )}
     </div>
+  );
+}
+
+/** The page's buttons by the numbers on its picture. The picked one opens to show its details. */
+function ButtonList({
+  buttons,
+  picked,
+  onPick,
+  children,
+}: Readonly<{
+  buttons: PageButton[];
+  picked: number | null;
+  onPick: (index: number) => void;
+  children: ReactNode;
+}>) {
+  return (
+    <ol className="button-list" aria-label="Buttons on this page">
+      {buttons.map((b, i) => (
+        <li key={i} data-picked={i === picked}>
+          <button
+            type="button"
+            className="button-row"
+            aria-expanded={i === picked}
+            onClick={() => {
+              onPick(i);
+            }}
+          >
+            <span className={`number ${b.status}`}>{i + 1}</span>
+            <span className="button-name">{shown(b.name)}</span>
+            <span className="meta">{DID[b.status]}</span>
+          </button>
+          {i === picked && children}
+        </li>
+      ))}
+    </ol>
   );
 }
 
@@ -213,6 +247,16 @@ export function Buttons({
   const [page, setPage] = useState(maps.at(0)?.page ?? "");
   const [device, setDevice] = useState<Device>("phone");
   const [picked, setPicked] = useState<number | null>(null);
+  const section = useRef<HTMLElement>(null);
+
+  // Picking on the picture brings its row into view, and the other way round.
+  useEffect(() => {
+    section.current
+      ?.querySelectorAll(".box[aria-pressed=true], [data-picked=true]")
+      .forEach((el) => {
+        el.scrollIntoView({ block: "nearest" });
+      });
+  }, [picked]);
 
   if (maps.length === 0) return null;
   const map = maps.find((m) => m.page === page && m.device === device);
@@ -221,11 +265,12 @@ export function Buttons({
   const label = labels.find((l) => map && button && isLabelOf(l, map, button));
 
   return (
-    <section className="panel" aria-label="Buttons">
+    <section className="panel" aria-label="Buttons" ref={section}>
       <h2>Buttons</h2>
       <p>
         Red buttons did nothing when clicked. Dashed ones weren't clicked. Pick
-        any button to say what it should do and check it again.
+        a button on the picture or in the list to say what it should do and
+        check it again.
       </p>
       <MapControls
         pages={[...new Set(maps.map((m) => m.page))]}
@@ -245,25 +290,31 @@ export function Buttons({
           <p className="meta">
             {dead} of {map.buttons.length} did nothing
           </p>
-          <Picture
-            src={`/api/runs/${runId}/screenshots/${map.picture}`}
-            map={map}
-            picked={button ?? null}
-            onPick={(b) => {
-              setPicked(map.buttons.indexOf(b));
-            }}
-          />
+          <div className="button-map">
+            <Picture
+              src={`/api/runs/${runId}/screenshots/${map.picture}`}
+              map={map}
+              picked={picked}
+              onPick={setPicked}
+            />
+            <ButtonList
+              buttons={map.buttons}
+              picked={picked}
+              onPick={setPicked}
+            >
+              {button && (
+                <Picked
+                  key={[page, device, picked].join("|")}
+                  runId={runId}
+                  map={map}
+                  button={button}
+                  before={label?.expected ?? ""}
+                  onChecked={onChecked}
+                />
+              )}
+            </ButtonList>
+          </div>
         </>
-      )}
-      {map && button && (
-        <Picked
-          key={[page, device, picked].join("|")}
-          runId={runId}
-          map={map}
-          button={button}
-          before={label?.expected ?? ""}
-          onChecked={onChecked}
-        />
       )}
       <LabelResults results={labels} />
     </section>

@@ -150,6 +150,22 @@ it("shows the newest run's findings, merged across devices", async () => {
   expect(screen.getByText("Not recorded")).toBeDefined();
 });
 
+it("keeps the page summaries closed until they're opened", async () => {
+  stubApi({
+    "/api/runs": runs,
+    "/api/runs/snap/run2": run,
+    "/api/runs/snap/run1": firstRun,
+  });
+  render(<App />);
+  const title = await screen.findByText(/^Page summaries from the AI/);
+  const details = title.closest("details");
+  expect(details?.open).toBe(false);
+  expect(details?.textContent).toContain(Object.values(run.summaries)[0]);
+  expect(details?.textContent).not.toContain("Couldn't test");
+  fireEvent.click(title);
+  expect(details?.open).toBe(true);
+});
+
 it("shows the run's metrics", async () => {
   stubApi({ "/api/runs": runs, "/api/runs/snap/run2": run });
   render(<App />);

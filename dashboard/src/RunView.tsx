@@ -104,6 +104,22 @@ function Metrics({ run, groups }: Readonly<{ run: Run; groups: Group[] }>) {
   );
 }
 
+/** What the AI wrote about each page, closed until it's wanted. */
+function Summaries({ summaries }: Readonly<{ summaries: Run["summaries"] }>) {
+  const pages = Object.entries(summaries);
+  if (pages.length === 0) return null;
+  return (
+    <details className="summaries">
+      <summary>Page summaries from the AI ({pages.length})</summary>
+      {pages.map(([page, text]) => (
+        <p key={page}>
+          <strong>{page}</strong>: {text}
+        </p>
+      ))}
+    </details>
+  );
+}
+
 export function RunView({ id }: Readonly<{ id: string }>) {
   const [run, setRun] = useState<Run | null>(null);
   const [severity, setSeverity] = useState<Severity | "all">("all");
@@ -152,11 +168,7 @@ export function RunView({ id }: Readonly<{ id: string }>) {
           {new Date(run.started).toLocaleString()}
         </p>
         <Metrics run={run} groups={all} />
-        {Object.entries(run.summaries).map(([page, text]) => (
-          <p key={page}>
-            <strong>{page}</strong>: {text}
-          </p>
-        ))}
+        <Summaries summaries={run.summaries} />
         {run.skipped.length > 0 && <p>Not tested: {run.skipped.join("; ")}</p>}
         {run.errors?.map((error) => (
           <p key={error}>Couldn't test {error}</p>

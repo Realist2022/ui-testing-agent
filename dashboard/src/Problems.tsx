@@ -1,20 +1,15 @@
 import type { ReactNode } from "react";
-
-const BROWSERS: Record<string, string> = {
-  chromium: "Chromium",
-  firefox: "Firefox",
-  webkit: "WebKit",
-};
+import { browserName, isBrowser, pageName } from "./names";
 
 /** Turns a run's error, such as "/about in firefox: Timeout 30000ms exceeded", into what wasn't
  * tested and what to do about it. */
 function explain(error: string): { name: string; advice: ReactNode } {
   const [where, ...rest] = error.split(": ");
   const reason = rest.join(": ");
-  if (where in BROWSERS) {
+  if (isBrowser(where)) {
     const missing = reason.includes("Executable doesn't exist");
     return {
-      name: BROWSERS[where],
+      name: browserName(where),
       advice: missing ? (
         <>
           It isn't installed on this computer. Run{" "}
@@ -26,15 +21,13 @@ function explain(error: string): { name: string; advice: ReactNode } {
       ),
     };
   }
-  const name = where.replace(
-    / in (\w+)$/,
-    (_, browser: string) => ` in ${BROWSERS[browser] ?? browser}`,
-  );
+  const [page, browser] = where.split(" in ");
+  const name = `${pageName(page)} in ${browserName(browser)}`;
   if (reason.includes("ran out of steps"))
     return {
       name,
       advice:
-        "The AI didn't finish checking this page. The automatic checks still count. Test it again to get the AI's view.",
+        "The AI didn't finish checking this page. The rule-based tests still count. Test it again to get the AI's view.",
     };
   const cause = /timeout/i.test(reason)
     ? "It took too long to respond"

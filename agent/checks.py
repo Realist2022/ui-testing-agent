@@ -157,7 +157,7 @@ def findings_from(
         add(
             "medium",
             "Slow to load",
-            f"The page took {seconds:.1f}s to load.",
+            f"The page took {seconds:.1f}s to load, over the limit of {SLOW_SECONDS}s.",
             "Check large images, videos and blocking scripts.",
         )
     return out

@@ -2,6 +2,7 @@ import { type ReactNode, useEffect, useState } from "react";
 import { type Tool, TOOLS, withGuidance } from "./clipboard";
 import { CopyButton, ManualCopy } from "./Copy";
 import { Buttons } from "./Buttons";
+import { browserName, pageName } from "./names";
 import { Problems } from "./Problems";
 import {
   type Finding,
@@ -72,10 +73,10 @@ function Metrics({ run, groups }: Readonly<{ run: Run; groups: Group[] }>) {
     <div className="cards">
       <Card title="Findings">
         <p>
-          <strong>{count("check", false)}</strong> from automatic checks
+          <strong>{count("check", false)}</strong> from rule-based tests
         </p>
         <p>
-          <strong>{count("agent", false)}</strong> from the AI
+          <strong>{count("agent", false)}</strong> from the AI review
         </p>
       </Card>
       <Card title="New since last run">
@@ -88,8 +89,8 @@ function Metrics({ run, groups }: Readonly<{ run: Run; groups: Group[] }>) {
         )}
       </Card>
       <Card title="Dismissed as false positives">
-        <p>Automatic checks: {of("check")}</p>
-        <p>AI: {of("agent")}</p>
+        <p>Rule-based tests: {of("check")}</p>
+        <p>AI review: {of("agent")}</p>
       </Card>
       <Card title="Cost and time">
         {run.duration_seconds === undefined ? (
@@ -114,7 +115,7 @@ function Summaries({ summaries }: Readonly<{ summaries: Run["summaries"] }>) {
       <summary>Page summaries from the AI ({pages.length})</summary>
       {pages.map(([page, text]) => (
         <p key={page}>
-          <strong>{page}</strong>: {text}
+          <strong>{pageName(page)}</strong>: {text}
         </p>
       ))}
     </details>
@@ -259,9 +260,13 @@ export function RunView({ id }: Readonly<{ id: string }>) {
               {finding.title}
             </h3>
             <p className="meta">
-              {finding.page} on {devices.join(", ")}
-              {manyBrowsers && ` in ${browsers.join(", ")}`} (
-              {finding.source === "agent" ? "agent" : "automatic check"})
+              Page: {pageName(finding.page)} · Screen: {devices.join(", ")}
+              {manyBrowsers &&
+                ` · Browser: ${browsers.map(browserName).join(", ")}`}{" "}
+              · Found by:{" "}
+              {finding.source === "agent"
+                ? "AI review"
+                : "rule-based test (no AI)"}
             </p>
             <Detail text={finding.detail} />
             <p>

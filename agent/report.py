@@ -110,7 +110,7 @@ def render(
             continue
         lines += [f"## {severity.capitalize()}", ""]
         for f, devices, in_browsers in group:
-            who = "agent" if f.source == "agent" else "automatic check"
+            who = "AI review" if f.source == "agent" else "rule-based test"
             where = f" in {', '.join(in_browsers)}" if len(browsers) > 1 else ""
             lines += [
                 f"### {f.title}",

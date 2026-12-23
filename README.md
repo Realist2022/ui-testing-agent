@@ -8,7 +8,7 @@ and tells you what to fix or change. Each site is a small config in `data/sites/
 
 Each page gets two passes:
 
-1. **Automatic checks**, no AI and free: errors in the browser console, failed requests, broken
+1. **Rule-based tests**, no AI and free: errors in the browser console, failed requests, broken
    links and images, sideways scrolling on phones, unlabelled form fields, buttons with no name,
    missing alt text, small tap targets, headings, titles and slow pages.
 2. **The AI agent** (LangChain on OpenRouter) reads the page, clicks through it, fills its forms

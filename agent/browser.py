@@ -294,8 +294,8 @@ class Session:
         self.blocked = []
         started = time.monotonic()
         response = await page.goto(self.url(raw), wait_until="load")
-        await page.wait_for_timeout(1500)
         seconds = time.monotonic() - started
+        await page.wait_for_timeout(1500)
         self.status = response.status if response else 0
         size = page.viewport_size
         self.viewport = f"{size['width']}x{size['height']}" if size else ""

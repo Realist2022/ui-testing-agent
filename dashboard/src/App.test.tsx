@@ -131,7 +131,7 @@ it("shows the newest run's findings, merged across devices", async () => {
   expect(await screen.findByText("Typo in the hero")).toBeDefined();
   expect(
     screen.getByText(
-      "/ on desktop, phone in chromium, firefox (automatic check)",
+      "Page: Home page · Screen: desktop, phone · Browser: Chromium, Firefox · Found by: rule-based test (no AI)",
     ),
   ).toBeDefined();
   expect(screen.getByText("Not fully tested: WebKit")).toBeDefined();
@@ -173,7 +173,7 @@ it("shows the run's metrics", async () => {
   render(<App />);
   const findings = await screen.findByRole("region", { name: "Findings" });
   expect(findings.textContent).toBe(
-    "Findings1 from automatic checks1 from the AI",
+    "Findings1 from rule-based tests1 from the AI review",
   );
   const fresh = screen.getByRole("region", { name: "New since last run" });
   expect(fresh.textContent).toContain("1 new");
@@ -203,13 +203,13 @@ it("dismisses a false positive and restores it", async () => {
   const dismissed = screen.getByRole("region", {
     name: "Dismissed as false positives",
   });
-  expect(dismissed.textContent).toContain("AI: 1 of 1");
+  expect(dismissed.textContent).toContain("AI review: 1 of 1");
 
   fireEvent.click(screen.getByLabelText("Show dismissed"));
   fireEvent.click(await screen.findByText("Restore"));
   expect(await screen.findByText("Dismiss false positive")).toBeDefined();
   await vi.waitFor(() => {
-    expect(dismissed.textContent).toContain("AI: 0 of 1");
+    expect(dismissed.textContent).toContain("AI review: 0 of 1");
   });
 });
 
@@ -227,7 +227,7 @@ it("tests a new URL and opens its run", async () => {
     target: { value: "http://localhost:3000" },
   });
   fireEvent.click(screen.getByLabelText("Firefox"));
-  fireEvent.click(screen.getByLabelText("Checks only, no AI"));
+  fireEvent.click(screen.getByLabelText("Rule-based tests only (no AI)"));
   fireEvent.click(screen.getByRole("button", { name: "Test" }));
   expect(await screen.findByText("First run of this site")).toBeDefined();
   expect(fetch).toHaveBeenCalledWith(

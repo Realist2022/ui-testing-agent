@@ -1,4 +1,5 @@
 import { type ReactNode, useEffect, useRef, useState } from "react";
+import { pageName } from "./names";
 import { LabelResults } from "./LabelResults";
 import {
   type ButtonMap,
@@ -46,7 +47,7 @@ function Picture({
       <div className={`picture ${map.device}`}>
         <img
           src={src}
-          alt={`${map.page} on a ${map.device} screen`}
+          alt={`${pageName(map.page)} on a ${map.device} screen`}
           style={{
             aspectRatio: `${String(map.width)} / ${String(map.height)}`,
           }}
@@ -207,7 +208,9 @@ function MapControls({
             }}
           >
             {pages.map((p) => (
-              <option key={p}>{p}</option>
+              <option key={p} value={p}>
+                {pageName(p)}
+              </option>
             ))}
           </select>
         </label>

@@ -77,7 +77,7 @@ async def test_run(session):
         "SnapTest", session.findings, "http://test", datetime(2026, 1, 1), {"/": summary}, []
     )
     assert "### Download all does nothing" in report
-    assert "(agent)" in report
+    assert "(AI review)" in report
 
 
 def test_model_name(monkeypatch):

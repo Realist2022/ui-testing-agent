@@ -25,20 +25,25 @@ appeared in. If a browser fails to start or a page times out in it, the report s
 "Not tested" and the other browsers' results are kept. The AI pass runs in the first browser
 only, to keep the cost down.
 
-## Your buttons
+## Buttons
 
-Before a run, "Pick buttons to check" on the dashboard takes a picture of the page at the address
-you typed. Click up to 5 numbered buttons or links and say what each should do. The run opens the
-page afresh for each one, clicks it, and the AI compares what happened with what you wrote:
+Every run clicks each page's buttons on desktop and phone, without the AI, and shows them on a
+picture of the page. A red one did nothing: the page didn't move, open anything or change. It's
+also listed as a high finding, with a fix prompt. Dashed ones weren't clicked: links to other
+pages (the broken links check covers those), repeats, buttons that are off or already chosen, and
+any past 20 on a page. Buttons are clicked in the first browser only, and never with
+`--allow-writes`.
+
+A button can respond and still do the wrong thing. Pick it on the picture, say what it should do
+and press "Check this button". The agent clicks it again on a fresh page and the AI compares what
+happened with what you wrote:
 
 - **Works**: it did what you expect.
-- **Issue**: it didn't. It's also listed as a high finding, with a fix prompt.
+- **Issue**: it didn't. It's added as a high finding, with a fix prompt.
 - **Blocked for safety**: it tried to change data, such as sending a message, which the test
   stops, so it couldn't be fully tested.
-- **Not sure**: it couldn't be found or clicked, the AI couldn't tell, or the AI was off. What
-  happened is still shown.
-
-The buttons are tested in the first browser only.
+- **Not sure**: it couldn't be found or clicked, the AI couldn't tell, or there's no OpenRouter
+  key. What happened is still shown.
 
 ## False positives
 

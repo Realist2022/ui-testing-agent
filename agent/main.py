@@ -33,8 +33,8 @@ Test the page you are given like a careful first-time visitor and a QA engineer:
    you saw and what to change.
 
 The automatic checks already report errors in the console, failed requests, broken links and
-images, missing alt text, unlabelled fields, sideways scrolling and small tap targets, so don't
-report those again. Don't report a problem you aren't sure of.
+images, missing alt text, unlabelled fields, sideways scrolling, small tap targets and
+buttons that do nothing when clicked, so don't report those again. Don't report a problem you aren't sure of.
 
 When you're done, reply with a two-sentence summary of the page for the site's owner.
 

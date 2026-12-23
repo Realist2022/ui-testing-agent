@@ -102,7 +102,8 @@ h2 {
   margin-top: 12px;
 }
 
-.finding h3 {
+.finding h3,
+.finding h4 {
   margin: 0 0 4px;
   font-size: 1rem;
 }
@@ -325,21 +326,6 @@ button.quiet:disabled {
   color: var(--ink);
 }
 
-.picker {
-  flex-basis: 100%;
-  min-width: 0;
-}
-
-.picker summary {
-  cursor: pointer;
-  font-weight: 600;
-  color: var(--primary);
-}
-
-.picker .pills {
-  margin: 16px 0 12px;
-}
-
 .picture-scroll {
   max-height: 70vh;
   overflow: auto;
@@ -367,18 +353,29 @@ button.quiet:disabled {
 }
 
 .box {
+  --box: var(--primary);
   position: absolute;
   padding: 0;
   border: 0;
   border-radius: 4px;
-  outline: 2px solid var(--primary);
-  background: rgb(61 90 241 / 12%);
+  outline: 2px solid var(--box);
+  background: color-mix(in srgb, var(--box) 12%, transparent);
   cursor: pointer;
+}
+
+.box.dead {
+  --box: var(--high);
+  outline-width: 3px;
+}
+
+.box.skipped {
+  outline-style: dashed;
+  outline-width: 1px;
 }
 
 .box:hover,
 .box[aria-pressed="true"] {
-  background: rgb(61 90 241 / 40%);
+  background: color-mix(in srgb, var(--box) 40%, transparent);
 }
 
 .box:focus-visible {
@@ -395,7 +392,15 @@ button.quiet:disabled {
   font-weight: 600;
   line-height: 15px;
   color: #fff;
-  background: var(--primary);
+  background: var(--box);
+}
+
+.map-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: 12px 20px;
+  margin: 12px 0;
 }
 
 .expected label {
@@ -412,9 +417,4 @@ button.quiet:disabled {
   font-weight: 400;
   border: 1px solid #d5d8e0;
   border-radius: 8px;
-}
-
-.picked li {
-  margin-bottom: 6px;
-  overflow-wrap: anywhere;
 }

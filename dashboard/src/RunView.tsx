@@ -1,7 +1,7 @@
 import { type ReactNode, useEffect, useState } from "react";
 import { type Tool, TOOLS, withGuidance } from "./clipboard";
 import { CopyButton, ManualCopy } from "./Copy";
-import { LabelResults } from "./LabelResults";
+import { Buttons } from "./Buttons";
 import {
   type Finding,
   getJson,
@@ -163,7 +163,12 @@ export function RunView({ id }: Readonly<{ id: string }>) {
         ))}
       </section>
 
-      <LabelResults results={run.labels ?? []} />
+      <Buttons
+        runId={id}
+        maps={run.buttons ?? []}
+        labels={run.labels ?? []}
+        onChecked={setRun}
+      />
 
       <section className="panel">
         <h2>What to fix</h2>

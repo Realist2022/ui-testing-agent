@@ -8,10 +8,6 @@
     "keywords": ["free", "$29", "contradict", "inconsisten"]
   },
   {
-    "issue": "The Download all button does nothing when clicked",
-    "keywords": ["download all", "download"]
-  },
-  {
     "issue": "The footer's copyright year is 2019, which looks out of date",
     "keywords": ["2019", "copyright"]
   }

@@ -15,5 +15,27 @@
       "source": "check"
     }
   ],
+  "buttons": [
+    {
+      "page": "/",
+      "device": "phone",
+      "picture": "home-phone.png",
+      "width": 412,
+      "height": 900,
+      "buttons": [
+        {
+          "kind": "button",
+          "name": "Download all",
+          "nth": 0,
+          "x": 5,
+          "y": 40,
+          "w": 40,
+          "h": 5,
+          "status": "dead",
+          "happened": "Nothing. The page didn't move, open anything or change."
+        }
+      ]
+    }
+  ],
   "screenshots": ["home-phone.png"]
 }

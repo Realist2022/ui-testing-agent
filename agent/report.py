@@ -5,32 +5,23 @@ from dataclasses import dataclass
 from datetime import datetime
 from typing import Literal
 
-from pydantic import BaseModel, Field, TypeAdapter
+from pydantic import BaseModel, Field
 
 from agent.privacy import sanitize_url
 
 SEVERITIES = ("high", "medium", "low")
-MAX_LABELS = 5
-LABEL_STATUS = {
-    "pass": "Works",
-    "issue": "Issue",
-    "blocked": "Blocked for safety",
-    "unsure": "Not sure",
-}
 
 
 class Label(BaseModel):
     """A button or link, found by its kind, its name and its place among those with the same
     name, and what the user expects it to do."""
 
+    page: str = Field(max_length=2000)
     device: Literal["desktop", "phone"]
     kind: Literal["button", "link"]
     name: str = Field(max_length=80)
     nth: int = Field(ge=0)
     expected: str = Field(min_length=1, max_length=200)
-
-
-LABELS = TypeAdapter(list[Label])
 
 
 @dataclass(frozen=True)
@@ -92,7 +83,6 @@ def render(
     errors: list[str] | None = None,
     seconds: float | None = None,
     usage: Usage | None = None,
-    labels: list[dict[str, str]] | None = None,
 ) -> str:
     """Return the report as Markdown, most severe first."""
     merged = _merged(findings)
@@ -113,15 +103,6 @@ def render(
     if summaries:
         lines += ["## Pages", ""]
         lines += [f"- **{page}**: {text}" for page, text in summaries.items()]
-        lines.append("")
-    if labels:
-        lines += ["## Your buttons", ""]
-        for r in labels:
-            happened = f" What happened: {r['happened']}" if r["happened"] else ""
-            lines.append(
-                f'- **{LABEL_STATUS[r["status"]]}**: "{r["name"]}" on {r["device"]}. '
-                f"Expected: {r['expected']}.{happened} {r['note']}"
-            )
         lines.append("")
     for severity in SEVERITIES:
         group = [(f, d, b) for f, d, b in merged if f.severity == severity]

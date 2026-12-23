@@ -2,7 +2,6 @@
 
 import json
 import os
-import shutil
 import subprocess
 import sys
 import tempfile
@@ -15,14 +14,13 @@ from fastapi import Path as PathParam
 from fastapi.responses import FileResponse, PlainTextResponse
 from pydantic import BaseModel, Field
 
+from agent.checks import dead_title
 from agent.fix_prompt import batch_prompt, fix_prompt, grouped
-from agent.report import LABELS, MAX_LABELS, Finding, Label
+from agent.report import Finding, Label
 
 ROOT = Path(__file__).parent.parent
 REPORTS = Path(os.getenv("REPORTS_DIR", ROOT / "reports"))
-PAGE_MAPS = Path(tempfile.gettempdir()) / "ui-testing-agent-page-maps"
-KEPT_PAGE_MAPS = 5
-CAPTURE_SECONDS = 120
+RECHECK_SECONDS = 120
 Name = Annotated[str, PathParam(pattern=r"^[\w.-]+$")]
 
 app = FastAPI(title="UI testing agent")
@@ -59,18 +57,10 @@ class Job:
 jobs: dict[str, Job] = {}
 
 
-Url = Annotated[str, Field(pattern=r"^https?://[^\s/]+")]
-
-
-class NewPageMap(BaseModel):
-    url: Url
-
-
 class NewRun(BaseModel):
-    url: Url
+    url: str = Field(pattern=r"^https?://[^\s/]+")
     browser: Literal["chromium", "firefox", "webkit", "all"] = "chromium"
     checks_only: bool = False
-    labels: list[Label] = Field(default=[], max_length=MAX_LABELS)
 
 
 def _path(site: str, run: str) -> Path:
@@ -87,6 +77,7 @@ def _read(site: str, run: str) -> dict[str, Any]:
             f["id"] = Finding(**f).id
     data.setdefault("dismissed_finding_ids", [])
     data.setdefault("labels", [])
+    data.setdefault("buttons", [])
     return data
 
 
@@ -134,46 +125,9 @@ def start_run(new: NewRun) -> dict[str, str]:
     args = [new.url, "--browser", new.browser]
     if new.checks_only:
         args.append("--checks-only")
-    if new.labels:
-        args += ["--labels", LABELS.dump_json(new.labels, ensure_ascii=True).decode()]
     job_id = uuid.uuid4().hex[:12]
     jobs[job_id] = Job(args)
     return {"job_id": job_id}
-
-
-@app.post("/api/page-maps", operation_id="create_page_map")
-def create_page_map(new: NewPageMap) -> dict[str, Any]:
-    """Picture a page on desktop and phone and list its buttons, to label them for a run. The
-    pictures are temporary: only the last few are kept."""
-    map_id = uuid.uuid4().hex[:12]
-    folder = PAGE_MAPS / map_id
-    folder.mkdir(parents=True)
-    # A separate process, as Playwright can't start a browser from uvicorn's loop on Windows.
-    try:
-        done = subprocess.run(
-            [sys.executable, "-m", "agent.labels", new.url, str(folder)],
-            cwd=ROOT,
-            capture_output=True,
-            text=True,
-            errors="replace",
-            timeout=CAPTURE_SECONDS,
-        )
-    except subprocess.TimeoutExpired as e:
-        raise HTTPException(504, "The page took too long to open.") from e
-    if done.returncode:
-        raise HTTPException(502, "\n".join(done.stderr.strip().splitlines()[-5:]))
-    for old in sorted(PAGE_MAPS.iterdir(), key=lambda p: p.stat().st_mtime)[:-KEPT_PAGE_MAPS]:
-        shutil.rmtree(old)
-    return {"id": map_id, "devices": json.loads((folder / "page_map.json").read_text())}
-
-
-@app.get("/api/page-maps/{map_id}/{device}", operation_id="get_page_picture")
-def get_page_picture(map_id: Name, device: Literal["desktop", "phone"]) -> FileResponse:
-    """Get the picture of a page that was captured to label its buttons."""
-    path = PAGE_MAPS / map_id / f"{device}.jpg"
-    if not path.is_file():
-        raise HTTPException(404, "No such picture")
-    return FileResponse(path)
 
 
 @app.get("/api/jobs/{job_id}", operation_id="get_job")
@@ -244,6 +198,70 @@ def dismiss_finding(site: Name, run: Name, finding_id: Name) -> list[str]:
 def restore_finding(site: Name, run: Name, finding_id: Name) -> list[str]:
     """Undo a dismissal. Returns the run's dismissed finding ids."""
     return _set_dismissed(site, run, finding_id, False)
+
+
+def _same_button(a: dict[str, Any], b: dict[str, Any]) -> bool:
+    return all(a.get(k) == b.get(k) for k in ("page", "device", "kind", "name", "nth"))
+
+
+def _add_label(data: dict[str, Any], checked: dict[str, Any]) -> None:
+    """Put a recheck in the run, in place of an earlier one of the same button. An issue also
+    takes the place of the finding that the button does nothing."""
+    label = checked["label"]
+    old = {r["finding_id"] for r in data["labels"] if _same_button(r, label)}
+    data["labels"] = [r for r in data["labels"] if not _same_button(r, label)]
+    old -= {r["finding_id"] for r in data["labels"]}
+
+    def replaced(f: dict[str, Any]) -> bool:
+        dead = f["title"] == dead_title(label["name"]) and label["status"] == "issue"
+        here = (f["page"], f["device"]) == (label["page"], label["device"])
+        return here and (dead or f["id"] in old)
+
+    data["findings"] = [f for f in data["findings"] if not replaced(f)] + checked["findings"]
+    data["labels"].append(label)
+    usage = checked["usage"]
+    tokens = data.setdefault("tokens", {"input": 0, "output": 0})
+    tokens["input"] += usage["input_tokens"]
+    tokens["output"] += usage["output_tokens"]
+    data["estimated_cost_usd"] = round(data.get("estimated_cost_usd", 0) + usage["cost_usd"], 6)
+
+
+@app.post("/api/runs/{site}/{run}/labels", operation_id="check_label")
+def check_label(site: Name, run: Name, label: Label) -> dict[str, Any]:
+    """Recheck one of a run's buttons against what the user says it should do, and return the
+    run with the result."""
+    data = _read(site, run)
+    known = [
+        {**b, "page": m["page"], "device": m["device"]}
+        for m in data["buttons"]
+        for b in m["buttons"]
+    ]
+    if not any(_same_button(b, label.model_dump()) for b in known):
+        raise HTTPException(404, "No such button")
+    # A separate process, as Playwright can't start a browser from uvicorn's loop on Windows.
+    with tempfile.TemporaryDirectory() as folder:
+        out = Path(folder) / "result.json"
+        args = [data["url"], label.model_dump_json(ensure_ascii=True), str(out)]
+        browser = data.get("browsers", ["chromium"])[0]
+        try:
+            done = subprocess.run(
+                [sys.executable, "-m", "agent.labels", *args, "--browser", browser],
+                cwd=ROOT,
+                capture_output=True,
+                text=True,
+                errors="replace",
+                timeout=RECHECK_SECONDS,
+            )
+        except subprocess.TimeoutExpired as e:
+            raise HTTPException(504, "The page took too long to open.") from e
+        if done.returncode:
+            raise HTTPException(502, "\n".join(done.stderr.strip().splitlines()[-5:]))
+        checked = json.loads(out.read_text())
+    # Read again, as a finding may have been dismissed while the button was checked.
+    data = _read(site, run)
+    _add_label(data, checked)
+    _path(site, run).write_text(json.dumps(data, indent=2))
+    return get_run(site, run)
 
 
 @app.get("/api/runs/{site}/{run}/screenshots/{name}", operation_id="get_screenshot")

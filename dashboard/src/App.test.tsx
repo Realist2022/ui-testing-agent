@@ -131,7 +131,7 @@ it("shows the newest run's findings, merged across devices", async () => {
   expect(await screen.findByText("Typo in the hero")).toBeDefined();
   expect(
     screen.getByText(
-      "/ on desktop, phone in chromium, firefox (automatic check)",
+      "Page: Home page · Screen: desktop, phone · Browser: Chromium, Firefox · Found by: automatic check",
     ),
   ).toBeDefined();
   expect(screen.getByText("Not fully tested: WebKit")).toBeDefined();

@@ -23,7 +23,7 @@ it.each([
   ],
   [
     "/ in chromium: the AI ran out of steps",
-    "/ in Chromium: The AI didn't finish checking this page. The automatic checks still count.",
+    "Home page in Chromium: The AI didn't finish checking this page. The automatic checks still count.",
   ],
 ])("explains %s", (error, expected) => {
   render(<Problems errors={[error]} />);
@@ -37,7 +37,7 @@ it("names every problem in its title, and shows nothing without one", () => {
     <Problems errors={["firefox: couldn't start (x)", "/ in webkit: y"]} />,
   );
   expect(
-    screen.getByText("Not fully tested: Firefox, / in WebKit"),
+    screen.getByText("Not fully tested: Firefox, Home page in WebKit"),
   ).toBeDefined();
   rerender(<Problems errors={[]} />);
   expect(screen.queryByRole("group")).toBeNull();

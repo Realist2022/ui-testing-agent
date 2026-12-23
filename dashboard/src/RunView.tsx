@@ -2,6 +2,7 @@ import { type ReactNode, useEffect, useState } from "react";
 import { type Tool, TOOLS, withGuidance } from "./clipboard";
 import { CopyButton, ManualCopy } from "./Copy";
 import { Buttons } from "./Buttons";
+import { browserName, pageName } from "./names";
 import { Problems } from "./Problems";
 import {
   type Finding,
@@ -114,7 +115,7 @@ function Summaries({ summaries }: Readonly<{ summaries: Run["summaries"] }>) {
       <summary>Page summaries from the AI ({pages.length})</summary>
       {pages.map(([page, text]) => (
         <p key={page}>
-          <strong>{page}</strong>: {text}
+          <strong>{pageName(page)}</strong>: {text}
         </p>
       ))}
     </details>
@@ -259,9 +260,11 @@ export function RunView({ id }: Readonly<{ id: string }>) {
               {finding.title}
             </h3>
             <p className="meta">
-              {finding.page} on {devices.join(", ")}
-              {manyBrowsers && ` in ${browsers.join(", ")}`} (
-              {finding.source === "agent" ? "agent" : "automatic check"})
+              Page: {pageName(finding.page)} · Screen: {devices.join(", ")}
+              {manyBrowsers &&
+                ` · Browser: ${browsers.map(browserName).join(", ")}`}{" "}
+              · Found by:{" "}
+              {finding.source === "agent" ? "AI" : "automatic check"}
             </p>
             <Detail text={finding.detail} />
             <p>

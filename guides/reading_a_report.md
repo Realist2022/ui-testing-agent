@@ -13,10 +13,12 @@ dashboard) and `screenshots/`. `npm run dev` shows every run at http://localhost
 
 ## Where a finding comes from
 
+The line under each title on the dashboard gives the page, the screen and who found it.
+
 - **automatic check**: measured by the browser. Reliable, but it can't tell whether the page
   makes sense. "Slow to load" is one load, timed on your computer and connection, over 5
   seconds.
-- **agent**: the AI's judgment after using the page. Read it as a reviewer's note: most are
+- **AI** ("agent" in `report.md`): the AI's judgment after using the page. Read it as a reviewer's note: most are
   worth fixing, and some will be matters of taste.
 
 ## Browsers

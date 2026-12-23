@@ -1,4 +1,10 @@
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import {
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  within,
+} from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 import { Buttons } from "./Buttons";
 import type { ButtonMap, LabelResult, PageButton } from "./types";
@@ -43,6 +49,9 @@ const issue: LabelResult = {
   note: "The link goes nowhere.",
   finding_id: "abc",
 };
+
+const scrollIntoView = vi.fn();
+Element.prototype.scrollIntoView = scrollIntoView;
 
 function show(labels: LabelResult[] = []) {
   const onChecked = vi.fn();
@@ -97,6 +106,24 @@ it("marks dead buttons, and checks one against what it should do", async () => {
     nth: 0,
     expected: "Open the sign-up form",
   });
+});
+
+it("lists the buttons by their numbers, linked to the picture", () => {
+  show();
+  const list = screen.getByRole("list", { name: "Buttons on this page" });
+  const rows = within(list).getAllByRole("button");
+  expect(rows.map((row) => row.textContent)).toEqual([
+    "1StartDoes nothing",
+    "2(no name)Not clicked",
+  ]);
+  fireEvent.click(rows[0]);
+  const box = screen.getByRole("button", { name: /^1: Start/ });
+  expect(box.getAttribute("aria-pressed")).toBe("true");
+  expect(scrollIntoView.mock.contexts).toContain(box);
+  expect(within(list).getByLabelText("What should it do?")).toBeDefined();
+  fireEvent.click(screen.getByRole("button", { name: /^2: / }));
+  expect(rows[0].getAttribute("aria-expanded")).toBe("false");
+  expect(rows[1].getAttribute("aria-expanded")).toBe("true");
 });
 
 it("switches page and screen, and explains a button it didn't click", () => {

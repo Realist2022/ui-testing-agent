@@ -28,13 +28,13 @@ only, to keep the cost down.
 ## Buttons
 
 Every run clicks each page's buttons on desktop and phone, without the AI, and shows them on a
-picture of the page. A red one did nothing: the page didn't move, open anything or change. It's
+picture of the page, numbered to match the list beside it. A red one did nothing: the page didn't move, open anything or change. It's
 also listed as a high finding, with a fix prompt. Dashed ones weren't clicked: links to other
 pages (the broken links check covers those), repeats, buttons that are off or already chosen, and
 any past 20 on a page. Buttons are clicked in the first browser only, and never with
 `--allow-writes`.
 
-A button can respond and still do the wrong thing. Pick it on the picture, say what it should do
+A button can respond and still do the wrong thing. Pick it on the picture or in the list, say what it should do
 and press "Check this button". The agent clicks it again on a fresh page and the AI compares what
 happened with what you wrote:
 

@@ -27,7 +27,7 @@ function explain(error: string): { name: string; advice: ReactNode } {
     return {
       name,
       advice:
-        "The AI didn't finish checking this page. The automatic checks still count. Test it again to get the AI's view.",
+        "The AI didn't finish checking this page. The rule-based tests still count. Test it again to get the AI's view.",
     };
   const cause = /timeout/i.test(reason)
     ? "It took too long to respond"

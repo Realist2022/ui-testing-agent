@@ -145,7 +145,7 @@ def test_fix_prompts_on_an_old_report(reports):
     assert first["fix_prompt"] == phone["fix_prompt"]
     assert first["fix_prompt"].startswith("# Fix: Broken links")
     assert "Seen on: desktop, phone in chromium" in first["fix_prompt"]
-    assert "Found by: the AI agent" in typo["fix_prompt"]
+    assert "Found by: AI review" in typo["fix_prompt"]
     stored = json.loads((reports / "snap" / "run2" / "report.json").read_text())
     assert "fix_prompt" not in stored["findings"][0]
 

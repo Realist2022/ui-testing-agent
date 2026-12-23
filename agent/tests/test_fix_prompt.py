@@ -26,7 +26,7 @@ async def test_every_planted_check_on_the_eval_site(session, site_url):
         assert f"Page: {site_url}/" in prompt
         assert "Seen on: phone (412x839) in chromium" in prompt
         assert f"1. Open {site_url}/ on a phone screen (412x839) in chromium." in prompt
-        assert "Found by: automatic check" in prompt
+        assert "Found by: rule-based test (no AI)" in prompt
 
 
 def test_checks_the_eval_site_does_not_plant():
@@ -80,7 +80,7 @@ def test_ai_finding_with_and_without_the_optional_fields():
     )
     prompt = fix_prompt([bare], SITE)
     assert_complete(prompt, bare)
-    assert "Found by: the AI agent" in prompt
+    assert "Found by: AI review" in prompt
     assert "Element" not in prompt
     full = Finding(
         "/",

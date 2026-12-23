@@ -23,7 +23,7 @@ it.each([
   ],
   [
     "/ in chromium: the AI ran out of steps",
-    "Home page in Chromium: The AI didn't finish checking this page. The automatic checks still count.",
+    "Home page in Chromium: The AI didn't finish checking this page. The rule-based tests still count.",
   ],
 ])("explains %s", (error, expected) => {
   render(<Problems errors={[error]} />);

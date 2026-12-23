@@ -34,7 +34,7 @@ def fix_prompt(findings: list[Finding], base_url: str, level: int = 1, number: s
         "",
         f"Page: {url}  ",
         f"Seen on: {', '.join(screens)} in {', '.join(browsers)}  ",
-        f"Found by: {'the AI agent' if f.source == 'agent' else 'automatic check'}",
+        f"Found by: {'AI review' if f.source == 'agent' else 'rule-based test (no AI)'}",
     ]
     if f.element:
         lines[-1] += "  "

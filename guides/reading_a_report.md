@@ -15,10 +15,10 @@ dashboard) and `screenshots/`. `npm run dev` shows every run at http://localhost
 
 The line under each title on the dashboard gives the page, the screen and who found it.
 
-- **automatic check**: measured by the browser. Reliable, but it can't tell whether the page
-  makes sense. "Slow to load" is one load, timed on your computer and connection, over 5
+- **Rule-based test (no AI)**: a fixed rule in the code, measured in the browser. Reliable, but it
+  can't tell whether the page makes sense. "Slow to load" is one load, timed on your computer and connection, over 5
   seconds.
-- **AI** ("agent" in `report.md`): the AI's judgment after using the page. Read it as a reviewer's note: most are
+- **AI review**: the AI's judgment after using the page. Read it as a reviewer's note: most are
   worth fixing, and some will be matters of taste.
 
 ## Browsers
@@ -53,7 +53,7 @@ happened with what you wrote:
 
 On the dashboard, "Dismiss false positive" hides a finding that isn't a real problem and records
 it in the run's `report.json`. The "Dismissed as false positives" card counts them for the
-automatic checks and the AI apart, which shows which side needs work. "Restore" undoes it.
+rule-based tests and the AI review apart, which shows which side needs work. "Restore" undoes it.
 
 ## Fixing with an AI coding tool
 

@@ -73,10 +73,10 @@ function Metrics({ run, groups }: Readonly<{ run: Run; groups: Group[] }>) {
     <div className="cards">
       <Card title="Findings">
         <p>
-          <strong>{count("check", false)}</strong> from automatic checks
+          <strong>{count("check", false)}</strong> from rule-based tests
         </p>
         <p>
-          <strong>{count("agent", false)}</strong> from the AI
+          <strong>{count("agent", false)}</strong> from the AI review
         </p>
       </Card>
       <Card title="New since last run">
@@ -89,8 +89,8 @@ function Metrics({ run, groups }: Readonly<{ run: Run; groups: Group[] }>) {
         )}
       </Card>
       <Card title="Dismissed as false positives">
-        <p>Automatic checks: {of("check")}</p>
-        <p>AI: {of("agent")}</p>
+        <p>Rule-based tests: {of("check")}</p>
+        <p>AI review: {of("agent")}</p>
       </Card>
       <Card title="Cost and time">
         {run.duration_seconds === undefined ? (
@@ -264,7 +264,9 @@ export function RunView({ id }: Readonly<{ id: string }>) {
               {manyBrowsers &&
                 ` · Browser: ${browsers.map(browserName).join(", ")}`}{" "}
               · Found by:{" "}
-              {finding.source === "agent" ? "AI" : "automatic check"}
+              {finding.source === "agent"
+                ? "AI review"
+                : "rule-based test (no AI)"}
             </p>
             <Detail text={finding.detail} />
             <p>

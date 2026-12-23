@@ -87,7 +87,7 @@ export function NewRun({
             setChecksOnly(e.target.checked);
           }}
         />{" "}
-        Checks only, no AI
+        Rule-based tests only (no AI)
       </label>
       <button type="submit" className="primary" disabled={state === "running"}>
         {state === "running" ? "Testing…" : "Test"}

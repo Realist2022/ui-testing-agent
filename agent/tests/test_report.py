@@ -11,7 +11,7 @@ def test_merges_devices_and_orders_by_severity():
     ]
     report = render("Site", findings, "http://x", datetime(2026, 1, 1), {}, ["LIVE_LINK: not set"])
     assert "Found: 1 high, 0 medium, 1 low" in report
-    assert "on desktop, phone (automatic check)" in report
+    assert "on desktop, phone (rule-based test)" in report
     assert report.index("## High") < report.index("## Low")
     assert "- LIVE_LINK: not set" in report
 
@@ -36,6 +36,6 @@ def test_merges_browsers_and_keeps_ids_stable():
         12.3,
         Usage(cost_usd=0.0123),
     )
-    assert "on desktop, phone in chromium, firefox (automatic check)" in report
+    assert "on desktop, phone in chromium, firefox (rule-based test)" in report
     assert "Took: 12 seconds, AI cost $0.0123" in report
     assert "- webkit: couldn't start" in report
